@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { getPackageById } from '@/config/pricing';
+import { isMidtransProduction } from '@/lib/payment/midtrans';
 import { Prisma } from '@prisma/client';
 
 export async function GET(
@@ -48,7 +49,7 @@ export async function GET(
     // Jika order masih PENDING, cek langsung ke API Status Midtrans (penting untuk localhost & webhook fallback)
     if (order.status === 'PENDING') {
       const rawServerKey = (process.env.MIDTRANS_SERVER_KEY || '').replace(/['"]/g, '').trim();
-      const isProduction = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+      const isProduction = isMidtransProduction();
 
       if (rawServerKey && !rawServerKey.includes('placeholder') && !order.snapToken?.startsWith('snap_sim_')) {
         try {

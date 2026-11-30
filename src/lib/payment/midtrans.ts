@@ -16,6 +16,26 @@ export interface SnapTransactionResult {
 }
 
 /**
+ * Menentukan environment Midtrans.
+ * Pengaman: key sandbox selalu berawalan "SB-Mid-", jadi walaupun env
+ * MIDTRANS_IS_PRODUCTION tidak sengaja diset true, transaksi tetap ke sandbox.
+ */
+export function isMidtransProduction(): boolean {
+  const serverKey = (process.env.MIDTRANS_SERVER_KEY || '').replace(/['"]/g, '').trim();
+  const clientKey = (
+    process.env.MIDTRANS_CLIENT_KEY ||
+    process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY ||
+    ''
+  ).replace(/['"]/g, '').trim();
+
+  if (serverKey.startsWith('SB-Mid-') || clientKey.startsWith('SB-Mid-')) {
+    return false;
+  }
+
+  return process.env.MIDTRANS_IS_PRODUCTION === 'true';
+}
+
+/**
  * Mendapatkan instance Midtrans Snap Client
  * Menggunakan Server Key dan parameter isProduction
  */
@@ -28,7 +48,7 @@ export function getMidtransSnapClient() {
 
   const serverKey = rawServerKey.replace(/['"]/g, '').trim();
   const clientKey = rawClientKey.replace(/['"]/g, '').trim();
-  const isProduction = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+  const isProduction = isMidtransProduction();
 
   return new midtransClient.Snap({
     isProduction,
@@ -69,7 +89,7 @@ export async function createMidtransTransaction(
 
   try {
     const transaction = await snap.createTransaction(parameter);
-    const isProduction = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+    const isProduction = isMidtransProduction();
     const redirectBase = isProduction
       ? 'https://app.midtrans.com/snap/v4/redirection'
       : 'https://app.sandbox.midtrans.com/snap/v4/redirection';
