@@ -60,12 +60,26 @@ function LoginForm() {
     setErrorMessage(null);
 
     try {
-      const res = await signIn('credentials', {
+      const credentials = {
         email: email.trim(),
         password: password.trim(),
-        redirect: false,
+        redirect: false as const,
         callbackUrl,
-      });
+      };
+
+      let res;
+      try {
+        res = await signIn('credentials', credentials);
+      } catch (err) {
+        // "Failed to fetch" biasanya terjadi saat dev server restart/compile.
+        // Coba sekali lagi setelah jeda singkat sebelum menyerah.
+        const isNetworkError =
+          err instanceof TypeError &&
+          /failed to fetch|networkerror|load failed/i.test(err.message);
+        if (!isNetworkError) throw err;
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await signIn('credentials', credentials);
+      }
 
       if (res?.error) {
         setErrorMessage('Email belum terdaftar atau kata sandi salah. Silakan buat akun terlebih dahulu jika belum mendaftar.');
