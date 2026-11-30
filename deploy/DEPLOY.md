@@ -156,10 +156,11 @@ NEXTAUTH_URL="https://wawancarain.my.id"
 
 GEMINI_API_KEY="..."
 ANTHROPIC_API_KEY="..."
-MIDTRANS_SERVER_KEY="..."
-MIDTRANS_CLIENT_KEY="..."
-NEXT_PUBLIC_MIDTRANS_CLIENT_KEY="..."
-MIDTRANS_IS_PRODUCTION="true"
+MIDTRANS_SERVER_KEY="SB-Mid-server-..."
+MIDTRANS_CLIENT_KEY="SB-Mid-client-..."
+NEXT_PUBLIC_MIDTRANS_CLIENT_KEY="SB-Mid-client-..."
+MIDTRANS_IS_PRODUCTION="false"
+NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION="false"
 
 GOOGLE_CLIENT_ID="..."
 GOOGLE_CLIENT_SECRET="..."
@@ -276,7 +277,9 @@ Dashboard Midtrans → **Settings → Payment → Notification URL**:
 https://wawancarain.my.id/api/payments/notification
 ```
 
-Pastikan memakai **production key** dan `MIDTRANS_IS_PRODUCTION=true`.
+- Untuk **sandbox**: gunakan key `SB-Mid-...`, `MIDTRANS_IS_PRODUCTION=false`, `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=false`, dan atur Notification URL di **Sandbox Dashboard** (`https://dashboard.sandbox.midtrans.com`).
+- Untuk **production**: gunakan key live dan set kedua flag ke `true`, lalu build ulang.
+- `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION` menentukan URL Snap yang dimuat browser, jadi harus ikut di-set saat build.
 
 ### SMTP (reset password)
 

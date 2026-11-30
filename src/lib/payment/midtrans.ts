@@ -69,9 +69,13 @@ export async function createMidtransTransaction(
 
   try {
     const transaction = await snap.createTransaction(parameter);
+    const isProduction = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+    const redirectBase = isProduction
+      ? 'https://app.midtrans.com/snap/v4/redirection'
+      : 'https://app.sandbox.midtrans.com/snap/v4/redirection';
     return {
       token: transaction.token as string,
-      redirectUrl: (transaction.redirect_url || `https://app.sandbox.midtrans.com/snap/v4/redirection/${transaction.token}`) as string,
+      redirectUrl: (transaction.redirect_url || `${redirectBase}/${transaction.token}`) as string,
     };
   } catch (error) {
     console.error('Gagal membuat transaksi Midtrans Snap:', error);

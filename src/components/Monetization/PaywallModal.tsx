@@ -30,7 +30,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
 
   // Load Midtrans Snap client script dynamically
   React.useEffect(() => {
-    const snapScriptUrl = 'https://app.sandbox.midtrans.com/snap/snap.js';
+    const isProduction = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === 'true';
+    const snapScriptUrl = isProduction
+      ? 'https://app.midtrans.com/snap/snap.js'
+      : 'https://app.sandbox.midtrans.com/snap/snap.js';
     const clientKey = (
       process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || 'SB-Mid-client-Z6mjzAdeH-swKhl_'
     ).replace(/['"]/g, '').trim();

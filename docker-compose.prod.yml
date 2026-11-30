@@ -15,6 +15,7 @@ services:
       args:
         # Nilai NEXT_PUBLIC_* harus tersedia saat build (di-inline ke bundle browser)
         NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: ${NEXT_PUBLIC_MIDTRANS_CLIENT_KEY:-}
+        NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION: ${NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION:-false}
     container_name: wawancarain-app
     restart: unless-stopped
     env_file:

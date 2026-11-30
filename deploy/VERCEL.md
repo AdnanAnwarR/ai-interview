@@ -102,10 +102,11 @@ Di Vercel: **Project → Settings → Environment Variables**.
 | `ANTHROPIC_MODEL_INTERVIEW` | `claude-haiku-5-5` |
 | `ANTHROPIC_MODEL_EVALUATION` | `claude-sonnet-5-5` |
 | `GROQ_API_KEY` | Groq Console |
-| `MIDTRANS_SERVER_KEY` | Key production |
-| `MIDTRANS_CLIENT_KEY` | Key production |
+| `MIDTRANS_SERVER_KEY` | Sandbox: `SB-Mid-server-...` (production: key live) |
+| `MIDTRANS_CLIENT_KEY` | Sandbox: `SB-Mid-client-...` |
 | `NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` | Sama dengan client key |
-| `MIDTRANS_IS_PRODUCTION` | `true` |
+| `MIDTRANS_IS_PRODUCTION` | `false` untuk sandbox, `true` setelah production aktif |
+| `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION` | Samakan dengan `MIDTRANS_IS_PRODUCTION` |
 | `SMTP_EMAIL` | Email pengirim |
 | `SMTP_PASSWORD` | App Password (Gmail) |
 | `SMTP_HOST` | `smtp.gmail.com` |
@@ -188,9 +189,33 @@ https://wawancarain.my.id/api/payments/notification
 
 Pastikan:
 
-- Memakai **Production key**, bukan `SB-Mid-...`.
-- `MIDTRANS_IS_PRODUCTION=true`.
+- Untuk **sandbox**: pakai key `SB-Mid-...`, `MIDTRANS_IS_PRODUCTION=false`, dan `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=false`.
+- Untuk **production**: pakai key live dan ubah kedua flag menjadi `true`.
+- `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION` wajib di-set sebelum build karena menentukan URL Snap (`app.sandbox.midtrans.com` vs `app.midtrans.com`).
 - **Deployment Protection** Vercel dimatikan untuk production, supaya webhook Midtrans tidak diblokir.
+
+### Kalau akun Midtrans masih dalam review
+
+Anda **tetap bisa deploy dan testing** memakai sandbox:
+
+1. Buka **Sandbox Dashboard** Midtrans: `https://dashboard.sandbox.midtrans.com`.
+2. Ambil **Server Key** dan **Client Key** di menu **Settings → Access Keys**.
+3. Set env Vercel:
+   ```text
+   MIDTRANS_SERVER_KEY=SB-Mid-server-xxxx
+   MIDTRANS_CLIENT_KEY=SB-Mid-client-xxxx
+   NEXT_PUBLIC_MIDTRANS_CLIENT_KEY=SB-Mid-client-xxxx
+   MIDTRANS_IS_PRODUCTION=false
+   NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=false
+   ```
+4. Di Sandbox Dashboard → **Settings → Payment → Notification URL**, isi:
+   ```text
+   https://wawancarain.my.id/api/payments/notification
+   ```
+5. Redeploy, lalu tes checkout dari halaman `/pricing`.
+6. Simulasikan pembayaran lewat `https://simulator.sandbox.midtrans.com`.
+
+Setelah bisnis Anda disetujui Midtrans (status review selesai), baru ganti ke **production key** dan ubah kedua flag menjadi `true`, lalu redeploy.
 
 ---
 
