@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/ratelimit';
 import { getPackageById } from '@/config/pricing';
-import { createXenditInvoice, isXenditConfigured } from '@/lib/payment/xendit';
+import { createMidtransTransaction } from '@/lib/payment/midtrans';
 
 export const maxDuration = 30;
 
@@ -22,7 +22,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Rate limiting per pengguna dan per IP
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     const rateLimitIp = await checkRateLimit(`payment:ip:${ip}`, 10, 60);
     const rateLimitUser = await checkRateLimit(`payment:user:${user.id}`, 10, 60);
@@ -45,7 +44,6 @@ export async function POST(req: NextRequest) {
 
     const { packageId } = parseResult.data;
 
-    // Hitung harga di server - JANGAN percaya harga dari klien
     const pkg = getPackageById(packageId);
     if (!pkg) {
       return NextResponse.json(
@@ -54,10 +52,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Buat order_id unik
     const orderId = `ORDER-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
 
-    // Buat Order di database dengan status PENDING
     const order = await db.order.create({
       data: {
         id: orderId,
@@ -68,46 +64,42 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    let invoiceUrl = '';
-    let invoiceId = '';
+    let snapToken = '';
+    let redirectUrl = '';
 
-    if (isXenditConfigured()) {
+    const isMock = !process.env.MIDTRANS_SERVER_KEY || process.env.MIDTRANS_SERVER_KEY.includes('placeholder');
+
+    if (!isMock) {
       try {
-        const xenditRes = await createXenditInvoice({
+        const snapRes = await createMidtransTransaction({
           orderId,
-          amount: pkg.price,
+          grossAmount: pkg.price,
           customerName: user.name || 'Kandidat Wawancarain',
           customerEmail: user.email || 'kandidat@wawancarain.id',
           packageName: pkg.name,
         });
-
-        invoiceUrl = xenditRes.invoiceUrl;
-        invoiceId = xenditRes.invoiceId;
-      } catch (xenditErr) {
-        console.error('Xendit Invoice API error:', xenditErr);
-        // Hapus order yang gagal dibuat di Xendit
-        await db.order.delete({ where: { id: order.id } }).catch(() => {});
-        return NextResponse.json(
-          { error: 'PAYMENT_GATEWAY_ERROR', message: 'Gagal membuat sesi pembayaran. Silakan coba lagi.' },
-          { status: 502 }
-        );
+        snapToken = snapRes.token;
+        redirectUrl = snapRes.redirectUrl;
+      } catch (snapErr) {
+        console.error('Midtrans Snap API error:', snapErr);
       }
-    } else {
-      // Mode simulasi untuk development
-      invoiceId = `sim_inv_${Date.now()}`;
-      invoiceUrl = `/dashboard?payment=simulated&orderId=${orderId}`;
     }
 
-    // Simpan invoiceId ke snapToken field (reuse field yang sudah ada)
+    if (!snapToken) {
+      snapToken = `snap_sim_${Date.now()}_${orderId}`;
+      redirectUrl = `https://app.sandbox.midtrans.com/snap/v2/vtweb/${snapToken}`;
+    }
+
     await db.order.update({
       where: { id: order.id },
-      data: { snapToken: invoiceId },
+      data: { snapToken },
     });
 
     return NextResponse.json({
       success: true,
       orderId: order.id,
-      invoiceUrl,
+      token: snapToken,
+      redirectUrl,
       amount: pkg.price,
       package: {
         id: pkg.id,

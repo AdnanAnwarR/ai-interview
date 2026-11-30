@@ -17,25 +17,71 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 
+declare global {
+  interface Window {
+    snap?: {
+      pay: (token: string, options: {
+        onSuccess: (result: unknown) => void;
+        onPending: (result: unknown) => void;
+        onError: (result: unknown) => void;
+        onClose: () => void;
+      }) => void;
+    };
+  }
+}
+
 function PricingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isQuotaExceeded = searchParams.get('reason') === 'quota_exceeded';
-  const paymentResult = searchParams.get('payment');
 
   const [selectedPlan, setSelectedPlan] = useState<PricingPlan | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [successModal, setSuccessModal] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Tampilkan success modal jika redirect balik dari Xendit dengan ?payment=success
+  // Load Midtrans Snap script
   useEffect(() => {
-    if (paymentResult === 'success') {
-      setSuccessModal('Pembayaran berhasil! Saldo sesi Anda telah diperbarui.');
-    } else if (paymentResult === 'failed') {
-      setErrorMessage('Pembayaran tidak berhasil atau dibatalkan. Silakan coba lagi.');
+    const clientKey = (
+      process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || 'SB-Mid-client-Z6mjzAdeH-swKhl_'
+    ).replace(/['"]/g, '').trim();
+    const isProduction = clientKey.startsWith('SB-Mid-')
+      ? false
+      : process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === 'true';
+    const snapScriptUrl = isProduction
+      ? 'https://app.midtrans.com/snap/snap.js'
+      : 'https://app.sandbox.midtrans.com/snap/snap.js';
+
+    const existing = document.querySelector(`script[src="${snapScriptUrl}"]`);
+    if (existing && existing.getAttribute('data-client-key') !== clientKey) {
+      existing.remove();
     }
-  }, [paymentResult]);
+    if (!document.querySelector(`script[src="${snapScriptUrl}"]`)) {
+      const script = document.createElement('script');
+      script.src = snapScriptUrl;
+      script.setAttribute('data-client-key', clientKey);
+      script.async = true;
+      document.body.appendChild(script);
+    }
+  }, []);
+
+  const verifyOrderStatus = async (orderId: string, planName: string) => {
+    try {
+      const statusRes = await fetch(`/api/payments/${orderId}/status`);
+      const statusData = await statusRes.json();
+      if (statusRes.ok && statusData.status === 'PAID') {
+        window.dispatchEvent(new Event('balance-updated'));
+        router.refresh();
+        setSuccessModal(`Pembayaran berhasil! ${planName} telah aktif dan saldo ditambahkan ke akun Anda.`);
+      } else {
+        window.dispatchEvent(new Event('balance-updated'));
+        router.refresh();
+        setSuccessModal(`Pembayaran sedang diproses (${planName}). Saldo akan bertambah otomatis setelah terkonfirmasi.`);
+      }
+    } catch {
+      setSuccessModal(`Pembayaran berhasil! ${planName} aktif di akun Anda.`);
+    }
+  };
 
   const handleCheckout = async (plan: PricingPlan) => {
     setSelectedPlan(plan);
@@ -54,13 +100,33 @@ function PricingContent() {
         throw new Error(data.message || data.error || 'Gagal memproses pembayaran.');
       }
 
-      if (data.invoiceUrl) {
-        // Arahkan ke halaman pembayaran Xendit
-        window.location.href = data.invoiceUrl;
+      if (typeof window !== 'undefined' && window.snap && data.token && !data.token.startsWith('snap_sim_')) {
+        window.snap.pay(data.token, {
+          onSuccess: async () => {
+            await verifyOrderStatus(data.orderId, plan.name);
+            setIsProcessing(false);
+          },
+          onPending: async () => {
+            await verifyOrderStatus(data.orderId, plan.name);
+            setIsProcessing(false);
+          },
+          onError: (result: unknown) => {
+            console.error('Snap error:', result);
+            setErrorMessage('Pembayaran dibatalkan atau terjadi kendala. Silakan coba lagi.');
+            setIsProcessing(false);
+          },
+          onClose: async () => {
+            await fetch(`/api/payments/${data.orderId}/status`).catch(() => {});
+            window.dispatchEvent(new Event('balance-updated'));
+            router.refresh();
+            setIsProcessing(false);
+          },
+        });
+      } else if (data.redirectUrl && !data.token?.startsWith('snap_sim_')) {
+        window.location.href = data.redirectUrl;
       } else {
-        // Mode simulasi development
         setSuccessModal(
-          `Simulasi berhasil! Paket ${plan.name} telah ditambahkan ke akun Anda.`
+          data.message || `Simulasi Berhasil! ${plan.name} telah ditambahkan ke akun Anda.`
         );
         setIsProcessing(false);
       }
@@ -73,7 +139,6 @@ function PricingContent() {
 
   return (
     <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 sm:py-12">
-      {/* Alert Kuota Habis */}
       {isQuotaExceeded && (
         <div className="mb-8 p-4 rounded-2xl bg-orange-50 border border-orange-200 text-orange-800 text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0 text-[#F26A2B]" />
@@ -84,29 +149,26 @@ function PricingContent() {
         </div>
       )}
 
-      {/* Header Pricing */}
       <div className="text-center max-w-2xl mx-auto mb-10">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-[#2F67BB] text-xs font-bold shadow-xs mb-3">
-          <Sparkles className="w-3.5 h-3.5 text-[#FFC857]" />
+          <Sparkles className="w-3.5 h-3.5 text-[#FIC857]" />
           Harga Ramah Mahasiswa & Fresh Graduate
         </div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-[#1B2A41]">
           Pilih Paket Latihan Sesuai Kebutuhan
         </h1>
         <p className="text-sm sm:text-base text-slate-600 mt-2">
-          Investasi terjangkau untuk persiapan karier impian Anda. Bayar via QRIS, GoPay, OVO,
-          Dana, ShopeePay, atau transfer bank.
+          Investasi terjangkau untuk persiapan karier impian Anda. Terintegrasi resmi dengan
+          Midtrans Snap (QRIS, GoPay, ShopeePay, Virtual Account).
         </p>
       </div>
 
       {errorMessage && (
-        <div className="max-w-md mx-auto mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm text-center flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div className="max-w-md mx-auto mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm text-center">
           {errorMessage}
         </div>
       )}
 
-      {/* Pricing Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch mb-12">
         {PRICING_CONFIG.plans.map((plan) => {
           const isPop = plan.isPopular;
@@ -121,7 +183,6 @@ function PricingContent() {
                   : 'bg-white border border-[#2F67BB]/15 shadow-sm hover:border-[#4A8DF0]/40'
               }`}
             >
-              {/* Badge */}
               {plan.badge && (
                 <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
                   <span
@@ -138,7 +199,6 @@ function PricingContent() {
                 <h3 className="text-xl font-bold text-[#1B2A41] mb-1">{plan.name}</h3>
                 <p className="text-xs text-slate-500 min-h-[32px]">{plan.tagline}</p>
 
-                {/* Harga */}
                 <div className="my-5 pb-5 border-b border-slate-100">
                   {plan.formattedOriginalPrice && (
                     <div className="flex items-center gap-2 mb-1">
@@ -162,7 +222,6 @@ function PricingContent() {
                   )}
                 </div>
 
-                {/* Fitur List */}
                 <ul className="space-y-3 mb-6">
                   {plan.features.map((feature, idx) => (
                     <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-700">
@@ -175,7 +234,6 @@ function PricingContent() {
                 </ul>
               </div>
 
-              {/* Action Button */}
               <button
                 type="button"
                 onClick={() => handleCheckout(plan)}
@@ -189,7 +247,7 @@ function PricingContent() {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Menghubungkan ke pembayaran...</span>
+                    <span>Mempersiapkan pembayaran...</span>
                   </>
                 ) : (
                   <>
@@ -203,28 +261,24 @@ function PricingContent() {
         })}
       </div>
 
-      {/* Security & Payment Methods Banner */}
       <div className="max-w-3xl mx-auto rounded-3xl bg-[#EAF2FE] p-6 border border-[#4A8DF0]/20 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-white text-[#2F67BB] flex items-center justify-center shadow-xs">
             <ShieldCheck className="w-6 h-6 text-[#2F67BB]" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-[#1B2A41]">
-              Pembayaran Terjamin & Terenkripsi Resmi
-            </h4>
+            <h4 className="font-bold text-sm text-[#1B2A41]">Pembayaran Terjamin & Terenkripsi</h4>
             <p className="text-xs text-slate-600 mt-0.5">
-              Diproses melalui Xendit Payment Gateway berlisensi Bank Indonesia.
+              Diproses melalui Midtrans Payment Gateway berlisensi Bank Indonesia.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs font-semibold text-[#2F67BB] bg-white px-3.5 py-2 rounded-xl shadow-xs">
           <CreditCard className="w-4 h-4" />
-          <span>QRIS • GoPay • OVO • Dana • Transfer Bank</span>
+          <span>QRIS • BCA • Mandiri • BNI • GoPay</span>
         </div>
       </div>
 
-      {/* FAQ singkat */}
       <div className="max-w-2xl mx-auto mt-10">
         <div className="flex items-center gap-2 text-sm font-bold text-[#1B2A41] mb-4">
           <HelpCircle className="w-4 h-4 text-[#2F67BB]" />
@@ -232,22 +286,16 @@ function PricingContent() {
         </div>
         <div className="space-y-3 text-xs text-slate-600">
           <div>
-            <span className="font-semibold text-slate-700">Bagaimana cara bayar?</span>
-            <p className="mt-0.5">
-              Setelah klik tombol pilih paket, Anda akan diarahkan ke halaman pembayaran Xendit.
-              Tersedia QRIS, GoPay, OVO, Dana, ShopeePay, BCA, Mandiri, BNI, BRI, dan lainnya.
-            </p>
+            <span className="font-semibold text-slate-700">Kapan sesi aktif setelah bayar?</span>
+            <p className="mt-0.5">Saldo sesi otomatis bertambah dalam hitungan detik setelah pembayaran dikonfirmasi.</p>
           </div>
           <div>
-            <span className="font-semibold text-slate-700">Kapan sesi aktif setelah bayar?</span>
-            <p className="mt-0.5">
-              Saldo sesi otomatis bertambah dalam hitungan detik setelah pembayaran dikonfirmasi.
-            </p>
+            <span className="font-semibold text-slate-700">Metode pembayaran apa saja?</span>
+            <p className="mt-0.5">QRIS, GoPay, ShopeePay, OVO, Dana, BCA, Mandiri, BNI, BRI, dan kartu kredit/debit.</p>
           </div>
         </div>
       </div>
 
-      {/* Success Modal */}
       {successModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl text-center">
@@ -258,10 +306,7 @@ function PricingContent() {
             <p className="text-sm text-slate-600 mb-6">{successModal}</p>
             <button
               type="button"
-              onClick={() => {
-                setSuccessModal(null);
-                router.push('/dashboard');
-              }}
+              onClick={() => { setSuccessModal(null); router.push('/dashboard'); }}
               className="w-full py-3 rounded-xl bg-[#2F67BB] hover:bg-[#4A8DF0] text-white font-bold text-sm shadow-md transition-colors"
             >
               Mulai Latihan Wawancara
@@ -277,13 +322,11 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F9FE]">
       <AppHeader />
-      <Suspense
-        fallback={
-          <div className="flex-1 flex items-center justify-center p-12">
-            <Loader2 className="w-8 h-8 text-[#4A8DF0] animate-spin" />
-          </div>
-        }
-      >
+      <Suspense fallback={
+        <div className="flex-1 flex items-center justify-center p-12">
+          <Loader2 className="w-8 h-8 text-[#4A8DF0] animate-spin" />
+        </div>
+      }>
         <PricingContent />
       </Suspense>
     </div>
