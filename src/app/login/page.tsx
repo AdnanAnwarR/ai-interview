@@ -69,12 +69,21 @@ function LoginForm() {
 
       if (res?.error) {
         setErrorMessage('Email belum terdaftar atau kata sandi salah. Silakan buat akun terlebih dahulu jika belum mendaftar.');
+      } else if (!res) {
+        setErrorMessage('Server login tidak merespons. Silakan coba lagi.');
       } else {
         const targetPath = email.trim().toLowerCase() === 'admin@wawancarain.id' ? '/admin' : callbackUrl;
         window.location.href = targetPath;
       }
-    } catch {
-      setErrorMessage('Terjadi gangguan saat masuk. Silakan gunakan Google.');
+    } catch (err) {
+      // Tampilkan penyebab asli saat development agar mudah didiagnosis.
+      console.error('[login] Gagal memanggil signIn:', err);
+      const detail = err instanceof Error ? err.message : String(err);
+      setErrorMessage(
+        process.env.NODE_ENV === 'development'
+          ? `Terjadi gangguan saat masuk: ${detail}`
+          : 'Terjadi gangguan saat masuk. Silakan coba lagi beberapa saat lagi.'
+      );
     } finally {
       setIsEmailLoading(false);
     }
