@@ -81,25 +81,19 @@ export async function POST(
       }))
     );
 
-    // Simpan atau perbarui model Evaluation di database
-    let savedEvaluation;
-    if (session.evaluation) {
-      savedEvaluation = await db.evaluation.update({
-        where: { id: session.evaluation.id },
-        data: {
-          overallScore: evaluationData.overall.score,
-          json: evaluationData as unknown as Prisma.InputJsonValue,
-        },
-      });
-    } else {
-      savedEvaluation = await db.evaluation.create({
-        data: {
-          sessionId: id,
-          overallScore: evaluationData.overall.score,
-          json: evaluationData as unknown as Prisma.InputJsonValue,
-        },
-      });
-    }
+    // Simpan atau perbarui model Evaluation di database secara aman (upsert mencegah race condition P2002)
+    const savedEvaluation = await db.evaluation.upsert({
+      where: { sessionId: id },
+      update: {
+        overallScore: evaluationData.overall.score,
+        json: evaluationData as unknown as Prisma.InputJsonValue,
+      },
+      create: {
+        sessionId: id,
+        overallScore: evaluationData.overall.score,
+        json: evaluationData as unknown as Prisma.InputJsonValue,
+      },
+    });
 
     return NextResponse.json({
       success: true,

@@ -9,7 +9,20 @@ function createPrismaClient(): PrismaClient {
     process.env.DATABASE_URL ||
     'postgresql://postgres:postgres@localhost:5432/wawancarain?schema=public';
 
-  const pool = new Pool({ connectionString });
+  // Deteksi otomatis koneksi Neon Serverless atau cloud PostgreSQL dengan SSL
+  const isNeonOrCloud =
+    connectionString.includes('neon.tech') ||
+    connectionString.includes('sslmode=require') ||
+    connectionString.includes('supabase.co') ||
+    connectionString.includes('pooler.supabase.com');
+
+  const pool = new Pool({
+    connectionString,
+    ssl: isNeonOrCloud ? { rejectUnauthorized: false } : undefined,
+    max: isNeonOrCloud ? 10 : 20, // Optimasi connection pool untuk serverless
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+  });
   const adapter = new PrismaPg(pool);
 
   return new PrismaClient({

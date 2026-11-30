@@ -19,13 +19,42 @@ import {
 
 export default function DashboardPage() {
   const [data, setData] = useState<UserDashboardData | null>(null);
+  const [proDaysRemaining, setProDaysRemaining] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetch('/api/interviews')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((resData) => {
-        setData(resData);
+        if (!resData) {
+          setLoading(false);
+          return;
+        }
+        const rawSessions = Array.isArray(resData.history)
+          ? resData.history
+          : Array.isArray(resData.sessions)
+          ? resData.sessions.map((s: { id: string; company?: string; position?: string; level?: string; startedAt?: string; overallScore?: number | null }) => ({
+              id: s.id,
+              companyName: s.company || 'Perusahaan',
+              targetRole: s.position || 'Posisi',
+              level: s.level || 'fresh_graduate',
+              date: s.startedAt
+                ? new Date(s.startedAt).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : '-',
+              totalScore: s.overallScore ?? 0,
+            }))
+          : [];
+
+        setData({
+          sessionsRemaining: resData.sessionsRemaining ?? resData.credits ?? 0,
+          plan: resData.isSubscribed ? 'pro' : resData.plan || 'free',
+          history: rawSessions,
+        });
+        setProDaysRemaining(resData.proDaysRemaining ?? 0);
         setLoading(false);
       })
       .catch((err) => {
@@ -57,18 +86,45 @@ export default function DashboardPage() {
 
             {/* Saldo Card & CTA Button */}
             <div className="flex flex-col sm:items-end w-full sm:w-auto">
-              <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 w-full sm:w-60 mb-3 text-center sm:text-right">
-                <span className="text-xs text-slate-200 block">Sisa Saldo Sesi Latihan</span>
-                <div className="text-3xl font-black text-[#FFC857] my-0.5">
-                  {loading ? '...' : `${data?.sessionsRemaining ?? 0} Sesi`}
-                </div>
-                <Link
-                  href="/pricing"
-                  className="text-xs font-semibold text-white/90 hover:text-white underline inline-flex items-center gap-1"
-                >
-                  <CreditCard className="w-3 h-3" />
-                  Isi ulang atau tambah sesi
-                </Link>
+              <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 w-full sm:w-64 mb-3 text-center sm:text-right">
+                {loading ? (
+                  <>
+                    <span className="text-xs text-slate-200 block">Status Paket & Saldo</span>
+                    <div className="my-1">
+                      <span className="inline-block w-28 h-8 rounded-lg bg-white/25 animate-pulse align-middle" />
+                    </div>
+                  </>
+                ) : data?.plan === 'pro' ? (
+                  <>
+                    <span className="text-xs text-slate-200 block">Status Langganan Aktif</span>
+                    <div className="text-2xl sm:text-3xl font-black text-[#FFC857] my-0.5">
+                      PRO ({proDaysRemaining} Hari)
+                    </div>
+                    {(data?.sessionsRemaining ?? 0) > 0 ? (
+                      <p className="text-[11px] font-medium text-slate-100/95">
+                        +{data.sessionsRemaining} kredit tersimpan (dipakai setelah PRO habis)
+                      </p>
+                    ) : (
+                      <p className="text-[11px] font-medium text-slate-100/95">
+                        Akses simulasi wawancara tanpa batas
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="text-xs text-slate-200 block">Sisa Saldo Sesi Latihan</span>
+                    <div className="text-3xl font-black text-[#FFC857] my-0.5">
+                      {`${data?.sessionsRemaining ?? 0} Sesi`}
+                    </div>
+                    <Link
+                      href="/pricing"
+                      className="text-xs font-semibold text-white/90 hover:text-white underline inline-flex items-center gap-1"
+                    >
+                      <CreditCard className="w-3 h-3" />
+                      Isi ulang atau tambah sesi
+                    </Link>
+                  </>
+                )}
               </div>
 
               <Link
@@ -105,7 +161,7 @@ export default function DashboardPage() {
           )}
 
           {/* Riwayat List */}
-          {!loading && data && data.history.length > 0 && (
+          {!loading && data && (data.history?.length ?? 0) > 0 && (
             <div className="grid grid-cols-1 gap-3.5">
               {data.history.map((item) => (
                 <div
@@ -164,7 +220,7 @@ export default function DashboardPage() {
           )}
 
           {/* Empty State */}
-          {!loading && (!data || data.history.length === 0) && (
+          {!loading && (!data || (data.history?.length ?? 0) === 0) && (
             <div className="rounded-3xl bg-white border border-[#2F67BB]/15 p-8 text-center">
               <div className="w-16 h-16 rounded-full bg-[#EAF2FE] text-[#4A8DF0] mx-auto flex items-center justify-center mb-4">
                 <HelpCircle className="w-8 h-8" />

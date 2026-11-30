@@ -1,34 +1,61 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Sparkles, Compass, CreditCard, User } from 'lucide-react';
+import { Sparkles, Compass, CreditCard, User, LayoutDashboard } from 'lucide-react';
 
 export function AppHeader() {
   const pathname = usePathname();
   const [sessionsRemaining, setSessionsRemaining] = useState<number | null>(null);
   const [userPlan, setUserPlan] = useState<'free' | 'pro' | 'unlimited'>('free');
+  const [proDaysRemaining, setProDaysRemaining] = useState<number>(0);
+  const [userImage, setUserImage] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string>('');
+  const [userRole, setUserRole] = useState<'USER' | 'ADMIN'>('USER');
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  useEffect(() => {
+  const fetchBalance = useCallback(() => {
     fetch('/api/user/balance')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && typeof data.sessionsRemaining === 'number') {
-          setSessionsRemaining(data.sessionsRemaining);
+        if (data) {
+          if (typeof data.sessionsRemaining === 'number') {
+            setSessionsRemaining(data.sessionsRemaining);
+          }
           if (data.plan) {
             setUserPlan(data.plan);
           }
+          if (typeof data.proDaysRemaining === 'number') {
+            setProDaysRemaining(data.proDaysRemaining);
+          }
+          if (data.image) {
+            setUserImage(data.image);
+          }
+          if (data.name) {
+            setUserName(data.name);
+          }
+          if (data.role === 'ADMIN') {
+            setUserRole('ADMIN');
+          }
         }
+        setIsLoaded(true);
       })
-      .catch(() => {});
-  }, [pathname]);
+      .catch(() => setIsLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    fetchBalance();
+    const handleUpdate = () => fetchBalance();
+    window.addEventListener('balance-updated', handleUpdate);
+    return () => window.removeEventListener('balance-updated', handleUpdate);
+  }, [pathname, fetchBalance]);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#2F67BB]/10 bg-white/95 backdrop-blur-md shadow-xs">
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2.5 group">
+        {/* Brand Logo - Mengarah ke /dashboard untuk pengguna yang sudah masuk */}
+        <Link href="/dashboard" className="flex items-center gap-2.5 group">
           <svg width="34" height="34" viewBox="0 0 512 512" aria-hidden="true" className="shrink-0 transition-transform group-hover:scale-105">
             <rect width="512" height="512" rx="110" fill="#2F67BB" />
             <path
@@ -55,7 +82,33 @@ export function AppHeader() {
         </Link>
 
         {/* Navigation Links */}
-        <nav className="flex items-center gap-1 sm:gap-3">
+        <nav className="flex items-center gap-1 sm:gap-2">
+          {userRole === 'ADMIN' && (
+            <Link
+              href="/admin"
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold transition-colors ${
+                pathname === '/admin'
+                  ? 'bg-[#1B2A41] text-[#FFC857]'
+                  : 'text-[#1B2A41] bg-amber-100/70 hover:bg-amber-200/80'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-[#F26A2B]" />
+              <span>Admin</span>
+            </Link>
+          )}
+
+          <Link
+            href="/dashboard"
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              pathname === '/dashboard'
+                ? 'bg-[#EAF2FE] text-[#2F67BB]'
+                : 'text-[#1B2A41]/80 hover:text-[#1B2A41] hover:bg-slate-100'
+            }`}
+          >
+            <LayoutDashboard className="w-4 h-4 text-[#2F67BB]" />
+            <span>Dashboard</span>
+          </Link>
+
           <Link
             href="/interview/new"
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
@@ -80,15 +133,17 @@ export function AppHeader() {
             <span>Paket</span>
           </Link>
 
-          {/* Saldo / Subscription Badge */}
-          {userPlan === 'pro' || userPlan === 'unlimited' ? (
+          {/* Saldo / Subscription Badge (Skeleton saat memuat) */}
+          {!isLoaded ? (
+            <div className="ml-1 sm:ml-2 w-20 h-7 rounded-full bg-slate-200/80 animate-pulse" />
+          ) : userPlan === 'pro' || userPlan === 'unlimited' ? (
             <Link
               href="/pricing"
               className="ml-1 sm:ml-2 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-[#F26A2B] text-white text-xs font-extrabold shadow-xs hover:opacity-95 transition-all"
-              title="Akses Langganan PRO Aktif"
+              title={`Akses Langganan PRO Aktif (${proDaysRemaining} hari tersisa)`}
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-100" />
-              <span>PRO Aktif</span>
+              <span>{proDaysRemaining > 0 ? `PRO (${proDaysRemaining} Hari)` : 'PRO Aktif'}</span>
             </Link>
           ) : sessionsRemaining !== null ? (
             <Link
@@ -102,11 +157,19 @@ export function AppHeader() {
           ) : null}
 
           <Link
-            href="/login"
-            className="ml-1 p-2 rounded-lg text-[#1B2A41]/70 hover:text-[#1B2A41] hover:bg-slate-100 transition-colors"
-            title="Akun Saya"
+            href="/profile"
+            className={`ml-1 flex items-center justify-center w-8 h-8 rounded-full border transition-all overflow-hidden ${
+              pathname === '/profile'
+                ? 'border-[#2F67BB] ring-2 ring-[#2F67BB]/25'
+                : 'border-slate-200 hover:border-[#2F67BB] bg-slate-50 text-[#1B2A41]/80 hover:text-[#2F67BB]'
+            }`}
+            title="Profil & Pengaturan Akun"
           >
-            <User className="w-5 h-5" />
+            {userImage ? (
+              <img src={userImage} alt={userName || 'Foto Profil'} className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-4 h-4" />
+            )}
           </Link>
         </nav>
       </div>

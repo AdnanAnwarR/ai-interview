@@ -68,13 +68,33 @@ export async function POST(req: NextRequest) {
     const hasActiveSubscription = user.subscriptionUntil && new Date(user.subscriptionUntil) > new Date();
 
     if (!hasActiveSubscription && user.credits <= 0) {
-      return NextResponse.json(
-        {
-          error: 'INSUFFICIENT_CREDITS',
-          message: 'Saldo sesi latihan Anda telah habis. Silakan pilih paket untuk melanjutkan.',
-        },
-        { status: 403 }
-      );
+      // Cek apakah sudah lewat 4 hari sejak kredit gratis terakhir
+      const FOUR_DAYS_MS = 4 * 24 * 60 * 60 * 1000;
+      const now = new Date();
+      const lastCreditDate = user.lastFreeCreditAt ? new Date(user.lastFreeCreditAt) : new Date(user.createdAt);
+      const timePassed = now.getTime() - lastCreditDate.getTime();
+
+      if (timePassed >= FOUR_DAYS_MS) {
+        // Otomatis berikan 1 kredit gratis baru karena telah menunggu 4 hari
+        await db.user.update({
+          where: { id: user.id },
+          data: {
+            credits: 1,
+            lastFreeCreditAt: now,
+          },
+        });
+        user.credits = 1;
+      } else {
+        const msUntilNext = (lastCreditDate.getTime() + FOUR_DAYS_MS) - now.getTime();
+        const daysUntil = Math.ceil(msUntilNext / (24 * 60 * 60 * 1000));
+        return NextResponse.json(
+          {
+            error: 'INSUFFICIENT_CREDITS',
+            message: `Kredit sesi gratis Anda telah digunakan. Sesi gratis berikutnya dapat diklaim dalam ${daysUntil} hari lagi, atau pilih paket PRO untuk latihan tanpa batas.`,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // Transaksi atomik: kurangi saldo (jika bukan langganan) dan buat sesi
@@ -163,12 +183,21 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     });
 
-    const isSubscribed = user.subscriptionUntil && new Date(user.subscriptionUntil) > new Date();
+    const now = new Date();
+    const isSubscribed = Boolean(user.subscriptionUntil && new Date(user.subscriptionUntil) > now);
+    const proDaysRemaining =
+      isSubscribed && user.subscriptionUntil
+        ? Math.max(
+            0,
+            Math.ceil((new Date(user.subscriptionUntil).getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+          )
+        : 0;
 
     return NextResponse.json({
       credits: user.credits,
       subscriptionUntil: user.subscriptionUntil,
       isSubscribed,
+      proDaysRemaining,
       sessions: sessions.map((s) => ({
         id: s.id,
         company: s.company,

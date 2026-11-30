@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { 
   Sparkles, 
   ArrowRight, 
@@ -86,9 +88,19 @@ const FAQ_LIST = [
 ];
 
 export default function LandingPage() {
+  const { status } = useSession();
+  const router = useRouter();
   const [activeRole, setActiveRole] = useState<'admin' | 'webdev' | 'cs'>('admin');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  // Jika sudah login, cegah akses landing page dan arahkan langsung ke /dashboard
+  useEffect(() => {
+    if (status === 'authenticated') {
+      router.replace('/dashboard');
+    }
+  }, [status, router]);
+
+  const startUrl = status === 'authenticated' ? '/dashboard' : '/login?callbackUrl=/dashboard';
   const demoData = DEMO_ROLES[activeRole];
 
   return (
@@ -146,7 +158,7 @@ export default function LandingPage() {
               Masuk
             </Link>
             <Link
-              href="/interview/new"
+              href={startUrl}
               className="px-5 py-2.5 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all active:scale-98"
             >
               Mulai Gratis
@@ -182,7 +194,7 @@ export default function LandingPage() {
 
               <div className="flex flex-wrap items-center gap-3.5 mb-5 w-full sm:w-auto">
                 <Link
-                  href="/interview/new"
+                  href={startUrl}
                   className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-base shadow-lg shadow-[#F26A2B]/25 hover:shadow-xl transition-all active:scale-98 flex items-center justify-center gap-2.5 cursor-pointer"
                 >
                   <span>Coba Sesi Gratis Sekarang</span>
@@ -265,7 +277,7 @@ export default function LandingPage() {
                     <span className="w-2 h-2 rounded-full bg-[#F26A2B]"></span>
                     Pertanyaan 2 dari 5 siap dilanjutkan
                   </span>
-                  <Link href="/interview/new" className="text-[#2F67BB] font-bold hover:underline">
+                  <Link href={startUrl} className="text-[#2F67BB] font-bold hover:underline">
                     Coba Langsung →
                   </Link>
                 </div>
@@ -640,6 +652,12 @@ export default function LandingPage() {
                 </span>
               </div>
               <h3 className="font-fraunces text-xl font-bold text-[#1B2A41] mb-2 mt-1">1 Sesi Latihan</h3>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-sm font-semibold text-slate-400 line-through">Rp 50.000</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                  Diskon 80%
+                </span>
+              </div>
               <div className="flex items-baseline gap-1 mb-3">
                 <span className="text-lg font-bold text-[#1B2A41]">Rp</span>
                 <span className="font-fraunces text-4xl font-bold text-[#1B2A41]">10.000</span>
@@ -684,6 +702,12 @@ export default function LandingPage() {
                 Paling Populer Buat Fresh Grad
               </div>
               <h3 className="font-fraunces text-xl font-bold text-[#1B2A41] mb-2 mt-1">Paket 5 Sesi (Siap Kerja)</h3>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-sm font-semibold text-slate-400 line-through">Rp 100.000</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                  Diskon 60%
+                </span>
+              </div>
               <div className="flex items-baseline gap-1 mb-3">
                 <span className="text-lg font-bold text-[#F26A2B]">Rp</span>
                 <span className="font-fraunces text-4xl font-extrabold text-[#F26A2B]">40.000</span>
@@ -734,6 +758,12 @@ export default function LandingPage() {
                 </span>
               </div>
               <h3 className="font-fraunces text-xl font-bold text-[#1B2A41] mb-2 mt-1">Langganan 1 Bulan (PRO)</h3>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-sm font-semibold text-slate-400 line-through">Rp 150.000</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                  Diskon 34%
+                </span>
+              </div>
               <div className="flex items-baseline gap-1 mb-3">
                 <span className="text-lg font-bold text-[#1B2A41]">Rp</span>
                 <span className="font-fraunces text-4xl font-bold text-[#1B2A41]">99.000</span>
@@ -858,7 +888,7 @@ export default function LandingPage() {
               </p>
               <div className="flex flex-col items-center gap-3">
                 <Link
-                  href="/interview/new"
+                  href={startUrl}
                   className="px-8 py-4 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-base shadow-lg shadow-[#F26A2B]/30 hover:shadow-xl transition-all active:scale-98"
                 >
                   Mulai Latihan Wawancara Gratis
@@ -929,7 +959,7 @@ export default function LandingPage() {
               <ul className="space-y-2 text-sm">
                 <li><Link href="/login" className="hover:text-[#2F67BB]">Masuk ke Akun</Link></li>
                 <li><Link href="/register" className="hover:text-[#2F67BB]">Daftar Akun Baru (Gratis 1 Sesi)</Link></li>
-                <li><Link href="/interview/new" className="hover:text-[#2F67BB]">Latihan Langsung sebagai Tamu</Link></li>
+                <li><Link href={startUrl} className="hover:text-[#2F67BB]">Mulai Latihan Wawancara</Link></li>
                 <li><a href="mailto:halo@wawancarain.id" className="hover:text-[#2F67BB]">Hubungi Kami (halo@wawancarain.id)</a></li>
               </ul>
             </div>

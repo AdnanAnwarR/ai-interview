@@ -1,13 +1,13 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { AiInterviewerAvatar } from './AiInterviewerAvatar';
-import { ChatSubtitle } from './ChatSubtitle';
-import { SelfView } from './SelfView';
-import { ControlBar } from './ControlBar';
-import { InterviewConfig, InterviewMessage } from '@/types/wawancara';
-import { RefreshCw, CheckCircle2, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { AiInterviewerAvatar } from "./AiInterviewerAvatar";
+import { ChatSubtitle } from "./ChatSubtitle";
+import { SelfView } from "./SelfView";
+import { ControlBar } from "./ControlBar";
+import { InterviewConfig, InterviewMessage } from "@/types/wawancara";
+import { RefreshCw, CheckCircle2, ArrowRight } from "lucide-react";
 
 // Polyfill window types untuk Web Speech Recognition
 interface SpeechRecognitionResultItem {
@@ -63,65 +63,91 @@ export function InterviewRoom({
   // Normalisasi pesan awal dari API (mendukung sender/text maupun role/content)
   const normalizedInitial = (initialMessages || []).map((m: any) => ({
     id: m.id || String(Date.now()),
-    sender: (m.sender === 'ai' || m.role === 'assistant' || m.role === 'ai' ? 'ai' : 'user') as 'ai' | 'user',
-    text: m.text || m.content || '',
-    timestamp: m.timestamp || (m.createdAt ? new Date(m.createdAt).getTime() : Date.now()),
+    sender: (m.sender === "ai" || m.role === "assistant" || m.role === "ai"
+      ? "ai"
+      : "user") as "ai" | "user",
+    text: m.text || m.content || "",
+    timestamp:
+      m.timestamp ||
+      (m.createdAt ? new Date(m.createdAt).getTime() : Date.now()),
     questionIndex: m.questionIndex || 1,
   }));
 
   // State percakapan & kontrol
-  const [messages, setMessages] = useState<InterviewMessage[]>(normalizedInitial);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(initialQuestionIndex || 1);
+  const [messages, setMessages] =
+    useState<InterviewMessage[]>(normalizedInitial);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(
+    initialQuestionIndex || 1,
+  );
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isAiTyping, setIsAiTyping] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
-  const [isCameraOn, setIsCameraOn] = useState(false);
+  const [isCameraOn, setIsCameraOn] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [, setSpeechSupported] = useState(true);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   // State input teks
-  const [textInput, setTextInput] = useState('');
+  const [textInput, setTextInput] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [textInput]);
 
   // Timer panggilan (detik berjalan)
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   // Subtitle aktif (pesan AI terakhir yang sedang/telah dibaca)
-  const [currentSubtitle, setCurrentSubtitle] = useState<string>('');
+  const [currentSubtitle, setCurrentSubtitle] = useState<string>("");
 
   // Refs untuk audio speech & recognition
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const synthRef = useRef<SpeechSynthesis | null>(null);
   const currentUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const lastFailedAnswerRef = useRef<string>('');
+  const lastFailedAnswerRef = useRef<string>("");
   const hasSpokenInitialRef = useRef<boolean>(false);
-  const lastSpokenTextRef = useRef<string>('');
+  const lastSpokenTextRef = useRef<string>("");
   const autoSendTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const latestTranscriptRef = useRef<string>('');
-  const [isWaitingToAutoSend, setIsWaitingToAutoSend] = useState<boolean>(false);
-  const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
+  const latestTranscriptRef = useRef<string>("");
+  const micPermittedRef = useRef<boolean>(false);
+  const userPausedMicRef = useRef<boolean>(false);
+  const [isWaitingToAutoSend, setIsWaitingToAutoSend] =
+    useState<boolean>(false);
+  const [redirectCountdown, setRedirectCountdown] = useState<number | null>(
+    null,
+  );
 
   const triggerAutoRedirect = useCallback(() => {
-    setRedirectCountdown(3);
-    const interval = setInterval(() => {
-      setRedirectCountdown((prev) => {
-        if (prev === null || prev <= 1) {
-          clearInterval(interval);
-          router.push(`/interview/${interviewId}/result`);
-          return null;
-        }
-        return prev - 1;
-      });
+    setRedirectCountdown((prev) => (prev === null ? 30 : prev));
+  }, []);
+
+  // Jalankan hitung mundur 30 detik dan navigasi aman di dalam useEffect (bukan di dalam setState)
+  useEffect(() => {
+    if (redirectCountdown === null) return;
+
+    if (redirectCountdown <= 0) {
+      router.push(`/interview/${interviewId}/result`);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setRedirectCountdown((prev) => (prev !== null ? prev - 1 : null));
     }, 1000);
-  }, [interviewId, router]);
+
+    return () => clearTimeout(timer);
+  }, [redirectCountdown, interviewId, router]);
 
   // Format timer MM:SS
   const formatTimer = (totalSec: number) => {
     const mins = Math.floor(totalSec / 60);
     const secs = totalSec % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
   // Timer interval
@@ -132,9 +158,9 @@ export function InterviewRoom({
     return () => clearInterval(interval);
   }, []);
 
-  // Inisialisasi Web Speech Synthesis & Recognition
+  // Inisialisasi Web Speech Synthesis & Recognition + Minta Izin Mikrofon Otomatis saat masuk
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       synthRef.current = window.speechSynthesis;
 
       const SpeechRecognitionConstructor =
@@ -142,24 +168,63 @@ export function InterviewRoom({
 
       if (!SpeechRecognitionConstructor) {
         setSpeechSupported(false);
+      } else if (navigator.mediaDevices?.getUserMedia) {
+        // Minta izin mikrofon otomatis saat masuk (seperti kamera)
+        navigator.mediaDevices
+          .getUserMedia({ audio: true })
+          .then((stream) => {
+            stream.getTracks().forEach((t) => t.stop());
+            micPermittedRef.current = true;
+          })
+          .catch((err) => {
+            console.warn(
+              "Izin mikrofon tidak diberikan atau perangkat tidak ditemukan:",
+              err,
+            );
+            micPermittedRef.current = false;
+            setIsRecording(false);
+          });
       }
     }
   }, []);
+
+  // Fungsi pembersih simbol markdown dan tag HTML agar tidak tampil di chat atau dibaca TTS ("asteris")
+  const stripMarkdown = (raw: string) =>
+    raw.replace(/<\/?[^>]+(>|$)/g, "").replace(/[*_`~#]/g, "");
 
   // Fungsi membacakan teks pertanyaan dengan SpeechSynthesis Bahasa Indonesia
   // Membedakan suara (pitch, tempo, voice gender) berdasarkan 3 Gaya Wawancara
   const speakText = useCallback(
     (text: string, force = false, onEndCallback?: () => void) => {
-      if (isMuted || !synthRef.current || !text) {
-        if (onEndCallback) onEndCallback();
+      const cleanText = stripMarkdown(text).trim();
+
+      let callbackFired = false;
+      const safeRunEnd = () => {
+        if (!callbackFired) {
+          callbackFired = true;
+          setIsAiSpeaking(false);
+          if (onEndCallback) onEndCallback();
+        }
+      };
+
+      if (isMuted || !synthRef.current || !cleanText) {
+        safeRunEnd();
         return;
       }
 
       // Cegah bug AI mengulang-ulang pertanyaan yang sama
-      if (!force && lastSpokenTextRef.current === text) {
+      if (!force && lastSpokenTextRef.current === cleanText) {
+        safeRunEnd();
         return;
       }
-      lastSpokenTextRef.current = text;
+      lastSpokenTextRef.current = cleanText;
+
+      // Safety fallback timeout jika browser gagal memicu utterance.onend (misal bug Chrome TTS)
+      const wordCount = cleanText.split(/\s+/).length;
+      const maxSpeechMs = Math.max(4000, wordCount * 650 + 2000);
+      const safetyTimer = setTimeout(() => {
+        safeRunEnd();
+      }, maxSpeechMs);
 
       try {
         synthRef.current.cancel();
@@ -167,21 +232,18 @@ export function InterviewRoom({
           synthRef.current.resume();
         }
 
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'id-ID';
+        const utterance = new SpeechSynthesisUtterance(cleanText);
+        utterance.lang = "id-ID";
 
         // 1. Modulasi Suara Berdasarkan 3 Gaya Wawancara
-        const styleKey = (config?.interviewerStyle as string) || 'ramah';
-        if (styleKey === 'stress') {
-          // Menantang / Stress: Suara bariton berat, berbobot, tempo sedikit lambat & penuh tekanan
+        const styleKey = (config?.interviewerStyle as string) || "ramah";
+        if (styleKey === "stress") {
           utterance.pitch = 0.75;
           utterance.rate = 0.88;
-        } else if (styleKey === 'tegas') {
-          // Tegas: Suara formal mantap, lugas, tempo tegas & to-the-point
-          utterance.pitch = 0.90;
+        } else if (styleKey === "tegas") {
+          utterance.pitch = 0.9;
           utterance.rate = 1.05;
         } else {
-          // Ramah: Suara hangat, ceria, bersahabat, tempo santai & membimbing
           utterance.pitch = 1.15;
           utterance.rate = 0.95;
         }
@@ -189,27 +251,31 @@ export function InterviewRoom({
         // 2. Pemilihan Karakter Suara Bahasa Indonesia
         const voices = synthRef.current.getVoices();
         const idVoices = voices.filter(
-          (v) => v.lang === 'id-ID' || v.lang === 'id_ID' || v.lang.toLowerCase().includes('indonesia')
+          (v) =>
+            v.lang === "id-ID" ||
+            v.lang === "id_ID" ||
+            v.lang.toLowerCase().includes("indonesia"),
         );
 
         if (idVoices.length > 0) {
-          if (styleKey === 'ramah') {
+          if (styleKey === "ramah") {
             const femaleVoice = idVoices.find(
               (v) =>
-                v.name.toLowerCase().includes('female') ||
-                v.name.toLowerCase().includes('gadis') ||
-                v.name.toLowerCase().includes('siti') ||
-                v.name.toLowerCase().includes('wanita')
+                v.name.toLowerCase().includes("female") ||
+                v.name.toLowerCase().includes("gadis") ||
+                v.name.toLowerCase().includes("siti") ||
+                v.name.toLowerCase().includes("wanita"),
             );
             utterance.voice = femaleVoice || idVoices[0];
           } else {
             const maleVoice = idVoices.find(
               (v) =>
-                v.name.toLowerCase().includes('male') ||
-                v.name.toLowerCase().includes('andika') ||
-                v.name.toLowerCase().includes('pria')
+                v.name.toLowerCase().includes("male") ||
+                v.name.toLowerCase().includes("andika") ||
+                v.name.toLowerCase().includes("pria"),
             );
-            utterance.voice = maleVoice || (idVoices.length > 1 ? idVoices[1] : idVoices[0]);
+            utterance.voice =
+              maleVoice || (idVoices.length > 1 ? idVoices[1] : idVoices[0]);
           }
         }
 
@@ -217,41 +283,43 @@ export function InterviewRoom({
           setIsAiSpeaking(true);
         };
         utterance.onend = () => {
-          setIsAiSpeaking(false);
-          if (onEndCallback) {
-            onEndCallback();
-          }
+          clearTimeout(safetyTimer);
+          safeRunEnd();
         };
         utterance.onerror = () => {
-          setIsAiSpeaking(false);
-          if (onEndCallback) {
-            onEndCallback();
-          }
+          clearTimeout(safetyTimer);
+          safeRunEnd();
         };
 
         currentUtteranceRef.current = utterance;
         synthRef.current.speak(utterance);
       } catch (err) {
-        console.warn('SpeechSynthesis error:', err);
-        setIsAiSpeaking(false);
-        if (onEndCallback) onEndCallback();
+        console.warn("SpeechSynthesis error:", err);
+        clearTimeout(safetyTimer);
+        safeRunEnd();
       }
     },
-    [isMuted, config?.interviewerStyle]
+    [isMuted, config?.interviewerStyle],
   );
 
   // Set subtitle awal dan bicara otomatis SEKALI saat sesi dimulai
   useEffect(() => {
-    const lastAiMsg = [...normalizedInitial].reverse().find((m) => m.sender === 'ai');
+    const lastAiMsg = [...normalizedInitial]
+      .reverse()
+      .find((m) => m.sender === "ai");
     const initialText =
       lastAiMsg?.text ||
-      `Halo! Senang sekali bisa bertemu denganmu hari ini. Saya pewawancara di ${config.companyName || 'perusahaan'}. Untuk memulai sesi, boleh perkenalkan dirimu dan apa motivasimu melamar posisi ${config.targetRole || 'ini'}?`;
+      `Halo! Senang sekali bisa bertemu denganmu hari ini. Saya pewawancara di ${config.companyName || "perusahaan"}. Untuk memulai sesi, boleh perkenalkan dirimu dan apa motivasimu melamar posisi ${config.targetRole || "ini"}?`;
 
     setCurrentSubtitle(initialText);
 
-    // Putar suara pembuka sekali saat pertama kali masuk ruang
+    // Putar suara pembuka sekali saat pertama kali masuk ruang, lalu nyalakan mic jika diizinkan
     if (!hasSpokenInitialRef.current) {
-      speakText(initialText);
+      speakText(initialText, false, () => {
+        if (micPermittedRef.current && !userPausedMicRef.current) {
+          startListening();
+        }
+      });
       hasSpokenInitialRef.current = true;
     }
   }, [initialMessages, speakText, config.companyName, config.targetRole]);
@@ -272,18 +340,19 @@ export function InterviewRoom({
       }
     };
 
-    window.addEventListener('click', handleFirstGesture, { once: true });
-    window.addEventListener('keydown', handleFirstGesture, { once: true });
+    window.addEventListener("click", handleFirstGesture, { once: true });
+    window.addEventListener("keydown", handleFirstGesture, { once: true });
 
     return () => {
-      window.removeEventListener('click', handleFirstGesture);
-      window.removeEventListener('keydown', handleFirstGesture);
+      window.removeEventListener("click", handleFirstGesture);
+      window.removeEventListener("keydown", handleFirstGesture);
     };
   }, []);
 
   // Handle SpeechRecognition (STT Bahasa Indonesia)
   const startListening = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRec =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setSpeechSupported(false);
       return;
@@ -297,16 +366,16 @@ export function InterviewRoom({
       const rec = new SpeechRec();
       rec.continuous = true;
       rec.interimResults = true;
-      rec.lang = 'id-ID';
+      rec.lang = "id-ID";
 
       rec.onresult = (event: SpeechRecognitionEventLike) => {
-        let finalTrans = '';
-        let interimTrans = '';
+        let finalTrans = "";
+        let interimTrans = "";
 
         for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
           if (res.isFinal) {
-            finalTrans += res[0].transcript + ' ';
+            finalTrans += res[0].transcript + " ";
           } else {
             interimTrans += res[0].transcript;
           }
@@ -337,7 +406,7 @@ export function InterviewRoom({
       };
 
       rec.onerror = (err) => {
-        console.warn('Speech recognition error:', err);
+        console.warn("Speech recognition error:", err);
         setIsRecording(false);
         setIsWaitingToAutoSend(false);
       };
@@ -351,7 +420,7 @@ export function InterviewRoom({
       setIsRecording(true);
       setConnectionError(null);
     } catch (e) {
-      console.warn('Gagal mengaktifkan speech recognition:', e);
+      console.warn("Gagal mengaktifkan speech recognition:", e);
       setIsRecording(false);
       setIsWaitingToAutoSend(false);
     }
@@ -370,8 +439,11 @@ export function InterviewRoom({
 
   const toggleMic = () => {
     if (isRecording) {
+      userPausedMicRef.current = true;
       stopListening();
     } else {
+      userPausedMicRef.current = false;
+      micPermittedRef.current = true;
       startListening();
     }
   };
@@ -401,34 +473,36 @@ export function InterviewRoom({
     }
 
     const userMsg: InterviewMessage = {
-      id: 'usr-' + Date.now(),
-      sender: 'user',
+      id: "usr-" + Date.now(),
+      sender: "user",
       text: answer,
       timestamp: Date.now(),
       questionIndex: currentQuestionIndex,
     };
     setMessages((prev) => [...prev, userMsg]);
-    setTextInput('');
+    setTextInput("");
 
     setIsAiTyping(true);
-    setCurrentSubtitle('');
+    setCurrentSubtitle("");
 
     try {
       const response = await fetch(`/api/interviews/${interviewId}/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: answer }),
       });
 
       if (!response.ok) {
-        throw new Error('Gagal menghubungi pewawancara AI.');
+        throw new Error("Gagal menghubungi pewawancara AI.");
       }
 
       setIsAiTyping(false);
       setIsStreaming(true);
 
-      const isFin = response.headers.get('X-Is-Finished') === 'true';
-      const nextQIndex = Number(response.headers.get('X-Question-Index')) || (currentQuestionIndex + 1);
+      const isFin = response.headers.get("X-Is-Finished") === "true";
+      const nextQIndex =
+        Number(response.headers.get("X-Question-Index")) ||
+        currentQuestionIndex + 1;
       setCurrentQuestionIndex(nextQIndex);
       if (isFin) {
         setIsFinished(true);
@@ -436,78 +510,75 @@ export function InterviewRoom({
 
       const reader = response.body?.getReader();
       if (!reader) {
-        throw new Error('Streaming stream reader tidak tersedia.');
+        throw new Error("Streaming stream reader tidak tersedia.");
       }
 
       const decoder = new TextDecoder();
-      let buffer = '';
-      let accumulatedAiText = '';
+      let buffer = "";
+      let accumulatedAiText = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
         for (const line of lines) {
           const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(':') || trimmed === 'data: [DONE]') continue;
-          if (trimmed.startsWith('data: ')) {
+          if (!trimmed || trimmed.startsWith(":") || trimmed === "data: [DONE]")
+            continue;
+          if (trimmed.startsWith("data: ")) {
             try {
               const data = JSON.parse(trimmed.slice(6));
               if (data.text) {
-                accumulatedAiText += data.text;
-                setCurrentSubtitle(accumulatedAiText);
+                accumulatedAiText += stripMarkdown(data.text);
+                setCurrentSubtitle(stripMarkdown(accumulatedAiText));
               }
             } catch {
-              accumulatedAiText += trimmed.slice(6);
-              setCurrentSubtitle(accumulatedAiText);
+              accumulatedAiText += stripMarkdown(trimmed.slice(6));
+              setCurrentSubtitle(stripMarkdown(accumulatedAiText));
             }
           } else {
-            accumulatedAiText += trimmed;
-            setCurrentSubtitle(accumulatedAiText);
+            accumulatedAiText += stripMarkdown(trimmed);
+            setCurrentSubtitle(stripMarkdown(accumulatedAiText));
           }
         }
       }
 
       if (buffer.trim()) {
         const trimmed = buffer.trim();
-        if (trimmed.startsWith('data: ') && trimmed !== 'data: [DONE]') {
+        if (trimmed.startsWith("data: ") && trimmed !== "data: [DONE]") {
           try {
             const data = JSON.parse(trimmed.slice(6));
-            if (data.text) accumulatedAiText += data.text;
+            if (data.text) accumulatedAiText += stripMarkdown(data.text);
           } catch {
-            accumulatedAiText += trimmed.slice(6);
+            accumulatedAiText += stripMarkdown(trimmed.slice(6));
           }
-          setCurrentSubtitle(accumulatedAiText);
+          setCurrentSubtitle(stripMarkdown(accumulatedAiText));
         }
       }
 
+      const finalCleanText = stripMarkdown(accumulatedAiText).trim();
+      setCurrentSubtitle(finalCleanText);
       setIsStreaming(false);
 
       const aiMsg: InterviewMessage = {
-        id: 'ai-' + Date.now(),
-        sender: 'ai',
-        text: accumulatedAiText,
+        id: "ai-" + Date.now(),
+        sender: "ai",
+        text: finalCleanText,
         timestamp: Date.now(),
         questionIndex: nextQIndex,
       };
       setMessages((prev) => [...prev, aiMsg]);
 
       // Deteksi apakah sesi wawancara telah selesai atau ditutup oleh pewawancara
-      const lowerAiText = accumulatedAiText.toLowerCase();
+      const AI_TERMINATION_REGEX =
+        /((kita|saya)\s+(resmi\s+)?(akhiri|sudahi|cukupkan|tutup)\s+(sesi|wawancara)|(sesi|wawancara)\s+(ini\s+)?(hari\s+ini\s+)?(resmi\s+)?(saya\s+|kita\s+)?(akhiri|sudahi|cukupkan|tutup|selesai)|silakan\s+(untuk\s+)?(meninggalkan|tinggalkan|keluar(\s+dari)?)\s+ruangan|sampai\s+di\s+sini\s+(dulu\s+)?(ya|sesi|wawancara)|sesi\s+(wawancara\s+)?(telah\s+)?(berakhir|selesai)|mari\s+kita\s+lihat\s+(hasil\s+)?evaluasi)/i;
+
       const isEndingSession =
-        isFin ||
-        lowerAiText.includes('sesi wawancara ini saya akhiri') ||
-        lowerAiText.includes('sesi wawancara kita akhiri') ||
-        lowerAiText.includes('silakan meninggalkan ruangan') ||
-        lowerAiText.includes('sesi wawancara telah berakhir') ||
-        lowerAiText.includes('sesi wawancara kita cukupkan') ||
-        lowerAiText.includes('wawancara kita sudahi') ||
-        lowerAiText.includes('mari kita lihat evaluasi') ||
-        lowerAiText.includes('sesi wawancara selesai');
+        isFin || AI_TERMINATION_REGEX.test(finalCleanText);
 
       if (isEndingSession) {
         setIsFinished(true);
@@ -516,16 +587,27 @@ export function InterviewRoom({
         }
         // Laporkan penutupan sesi ke server
         fetch(`/api/interviews/${interviewId}/finish`, {
-          method: 'POST',
+          method: "POST",
           keepalive: true,
         }).catch(() => {});
       }
 
-      speakText(accumulatedAiText, false, isEndingSession ? triggerAutoRedirect : undefined);
+      speakText(
+        finalCleanText,
+        false,
+        isEndingSession
+          ? triggerAutoRedirect
+          : () => {
+              if (micPermittedRef.current && !userPausedMicRef.current) {
+                startListening();
+              }
+            },
+      );
     } catch (err: unknown) {
       setIsAiTyping(false);
       setIsStreaming(false);
-      const message = err instanceof Error ? err.message : 'Koneksi terputus saat streaming.';
+      const message =
+        err instanceof Error ? err.message : "Koneksi terputus saat streaming.";
       setConnectionError(message);
     }
   };
@@ -536,15 +618,15 @@ export function InterviewRoom({
 
     // Pastikan server menandai sesi ini sebagai FINISHED
     fetch(`/api/interviews/${interviewId}/finish`, {
-      method: 'POST',
+      method: "POST",
       keepalive: true,
     }).catch(() => {});
 
     router.push(`/interview/${interviewId}/result`);
   };
 
-  const displayCompany = config?.companyName || 'Perusahaan';
-  const displayRole = config?.targetRole || 'Posisi';
+  const displayCompany = config?.companyName || "Perusahaan";
+  const displayRole = config?.targetRole || "Posisi";
 
   return (
     <div className="relative w-full min-h-screen bg-[#0E1624] text-white flex flex-col justify-between overflow-hidden">
@@ -555,7 +637,8 @@ export function InterviewRoom({
             {displayCompany} · {displayRole}
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 font-normal mt-0.5">
-            Pertanyaan {Math.min(currentQuestionIndex, totalQuestions)} dari {totalQuestions}
+            Pertanyaan {Math.min(currentQuestionIndex, totalQuestions)} dari{" "}
+            {totalQuestions}
           </p>
         </div>
 
@@ -569,13 +652,13 @@ export function InterviewRoom({
         <AiInterviewerAvatar
           isSpeaking={isAiSpeaking || isStreaming}
           interviewerName={
-            config?.interviewerStyle === 'stress'
-              ? 'Arya'
-              : config?.interviewerStyle === 'tegas'
-              ? 'Alex'
-              : 'Sarah'
+            config?.interviewerStyle === "stress"
+              ? "Arya"
+              : config?.interviewerStyle === "tegas"
+                ? "Alex"
+                : "Sarah"
           }
-          style={config?.interviewerStyle || 'ramah'}
+          style={config?.interviewerStyle || "ramah"}
         />
       </div>
 
@@ -583,7 +666,8 @@ export function InterviewRoom({
       <main className="flex-1 flex flex-col items-center justify-center my-auto py-6 z-10 w-full max-w-6xl mx-auto">
         <SelfView
           isCameraOn={isCameraOn}
-          onToggleCamera={() => setIsCameraOn(!isCameraOn)}
+          onToggleCamera={() => setIsCameraOn((prev) => !prev)}
+          onCameraError={() => setIsCameraOn(false)}
         />
       </main>
 
@@ -624,7 +708,9 @@ export function InterviewRoom({
               <div className="mb-2 flex items-center justify-between text-xs px-1">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                  <span className="text-rose-400 font-semibold">Mikrofon Aktif — Mendengarkan...</span>
+                  <span className="text-rose-400 font-semibold">
+                    Mikrofon Aktif — Mendengarkan...
+                  </span>
                 </div>
                 {isWaitingToAutoSend && (
                   <span className="text-amber-300 font-medium animate-pulse bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
@@ -639,15 +725,24 @@ export function InterviewRoom({
                 e.preventDefault();
                 handleSendAnswer();
               }}
-              className="flex items-center gap-3 bg-[#152033] border border-slate-800 rounded-2xl p-2 sm:p-2.5 shadow-2xl focus-within:border-slate-600 transition-colors"
+              className="flex items-end gap-3 bg-[#152033] border border-slate-800 rounded-2xl p-2 sm:p-2.5 shadow-2xl focus-within:border-slate-600 transition-colors"
             >
-              <input
-                type="text"
+              <textarea
+                ref={textareaRef}
+                rows={1}
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (textInput.trim() && !isAiTyping && !isStreaming) {
+                      handleSendAnswer();
+                    }
+                  }
+                }}
                 disabled={isAiTyping || isStreaming}
                 placeholder="Ketik jawabanmu, atau bicara lewat mikrofon"
-                className="flex-1 bg-transparent px-4 py-2 sm:py-3 text-base sm:text-lg text-white placeholder:text-slate-500 focus:outline-hidden"
+                className="flex-1 bg-transparent px-4 py-2 sm:py-3 text-base sm:text-lg text-white placeholder:text-slate-500 focus:outline-hidden resize-none overflow-y-auto max-h-40 leading-relaxed break-words"
               />
               <button
                 type="submit"
@@ -666,8 +761,11 @@ export function InterviewRoom({
                 Wawancara Telah Berakhir
               </div>
               <p className="text-xs text-slate-300 mb-3">
-                Mengarahkan Anda ke laporan hasil dalam{' '}
-                <span className="font-bold text-[#F26A2B]">{redirectCountdown !== null ? redirectCountdown : 3} detik</span>...
+                Mengarahkan Anda ke laporan hasil dalam{" "}
+                <span className="font-bold text-[#F26A2B]">
+                  {redirectCountdown !== null ? redirectCountdown : 30} detik
+                </span>
+                ...
               </p>
               <button
                 type="button"
@@ -681,14 +779,16 @@ export function InterviewRoom({
           </div>
         )}
 
-        {/* 3 Circular Action Buttons (Speaker, End Call, Mic) */}
+        {/* Circular Action Buttons (Speaker, Camera, End Call, Mic) */}
         <div className="mt-2">
           <ControlBar
             isRecording={isRecording}
             isMuted={isMuted}
+            isCameraOn={isCameraOn}
             isAiSpeaking={isAiSpeaking || isStreaming}
             onToggleMic={toggleMic}
             onToggleSpeaker={toggleSpeaker}
+            onToggleCamera={() => setIsCameraOn((prev) => !prev)}
             onEndInterview={handleEndInterviewEarly}
           />
         </div>

@@ -9,7 +9,7 @@ import { Sparkles, ShieldCheck, Loader2, Mail, Lock, User, AlertCircle } from 'l
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || '/interview/new';
+  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -100,7 +100,7 @@ function RegisterForm() {
       )}
 
       {/* Registration Form */}
-      <form onSubmit={handleEmailSignUp} className="space-y-4">
+      <form onSubmit={handleEmailSignUp} autoComplete="off" className="space-y-4">
         <div>
           <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider mb-1.5">
             Nama Lengkap
@@ -109,6 +109,9 @@ function RegisterForm() {
             <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
             <input
               type="text"
+              name="reg_name"
+              autoComplete="off"
+              suppressHydrationWarning
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contoh: Rian Pratama"
@@ -126,6 +129,9 @@ function RegisterForm() {
             <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
             <input
               type="email"
+              name="reg_email"
+              autoComplete="off"
+              suppressHydrationWarning
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nama@email.com"
@@ -143,9 +149,12 @@ function RegisterForm() {
             <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
             <input
               type="password"
+              name="reg_password"
+              autoComplete="new-password"
+              suppressHydrationWarning
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimal 6 karakter"
+              placeholder="••••••••"
               required
               className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[#D2E2F7] focus:outline-hidden focus:border-[#4A8DF0] bg-[#FAFCFF]"
             />
@@ -156,6 +165,7 @@ function RegisterForm() {
         <button
           type="submit"
           disabled={isSubmitting}
+          suppressHydrationWarning
           className="w-full py-3.5 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-base shadow-md transition-all active:scale-98 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2 mt-2"
         >
           {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}

@@ -5,6 +5,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Wawancarain — Latihan Wawancara Kerja Santai Berbasis AI",
   description: "Platform latihan wawancara kerja AI untuk mahasiswa & fresh graduate. Tanpa takut salah, dapat skor dan saran riil per jawaban.",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({

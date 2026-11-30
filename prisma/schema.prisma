@@ -10,6 +10,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 enum InterviewStatus {
   ACTIVE
   FINISHED
@@ -33,10 +38,12 @@ model User {
   email             String?            @unique
   name              String?
   password          String?
-  image             String?
+  image             String?            @db.Text
   emailVerified     DateTime?
   credits           Int                @default(1) // Sesi gratis awal = 1 per akun
+  lastFreeCreditAt  DateTime?          @default(now())
   subscriptionUntil DateTime?
+  role              UserRole           @default(USER)
 
   accounts          Account[]
   sessions          Session[]
@@ -145,4 +152,19 @@ model Order {
   user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+}
+
+// Log penggunaan AI (Token, Model, Status) untuk pemantauan Admin
+model AiUsageLog {
+  id           String   @id @default(cuid())
+  model        String
+  endpoint     String   // "chat" | "evaluate"
+  promptTokens Int      @default(0)
+  outputTokens Int      @default(0)
+  totalTokens  Int      @default(0)
+  status       String   // "SUCCESS" | "ERROR" | "FALLBACK"
+  errorMessage String?  @db.Text
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
 }

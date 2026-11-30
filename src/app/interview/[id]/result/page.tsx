@@ -101,12 +101,51 @@ export default function InterviewResultPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#EAF2FE] text-[#1B2A41] flex flex-col items-center justify-center p-4">
-        <Loader2 className="w-10 h-10 text-[#4A8DF0] animate-spin mb-4" />
-        <h2 className="text-xl font-bold">Menganalisis & Menilai Jawaban Anda...</h2>
-        <p className="text-xs text-slate-500 mt-1.5 max-w-sm text-center">
-          AI sedang membedah struktur STAR, relevansi dengan posisi, dan metrik dampak untuk setiap jawaban Anda.
-        </p>
+      <div className="min-h-screen flex flex-col bg-[#EAF2FE] text-[#1B2A41]">
+        <AppHeader />
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 space-y-6">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="w-40 h-5 rounded-lg bg-slate-300/60 animate-pulse" />
+            <div className="flex gap-3">
+              <div className="w-36 h-10 rounded-xl bg-white/80 animate-pulse" />
+              <div className="w-32 h-10 rounded-xl bg-slate-300/60 animate-pulse" />
+            </div>
+          </div>
+          <div className="rounded-3xl bg-white border border-[#D2E2F7] p-6 sm:p-8 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <Loader2 className="w-5 h-5 text-[#2F67BB] animate-spin" />
+              <span className="text-sm font-bold text-[#2F67BB]">
+                Menganalisis & Menyusun Rapor Evaluasi STAR Anda...
+              </span>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-6 items-center pt-2">
+              <div className="w-28 h-28 rounded-full bg-slate-200 animate-pulse shrink-0" />
+              <div className="flex-1 w-full space-y-3">
+                <div className="w-48 h-6 rounded-lg bg-slate-200 animate-pulse" />
+                <div className="w-full h-4 rounded bg-slate-100 animate-pulse" />
+                <div className="w-5/6 h-4 rounded bg-slate-100 animate-pulse" />
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="h-64 rounded-3xl bg-white border border-[#D2E2F7] p-6 space-y-3">
+              <div className="w-40 h-5 rounded bg-slate-200 animate-pulse" />
+              <div className="h-44 rounded-2xl bg-slate-100 animate-pulse" />
+            </div>
+            <div className="h-64 rounded-3xl bg-white border border-[#D2E2F7] p-6 space-y-3">
+              <div className="w-44 h-5 rounded bg-slate-200 animate-pulse" />
+              <div className="h-20 rounded-xl bg-slate-100 animate-pulse" />
+              <div className="h-20 rounded-xl bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+          {[1, 2].map((i) => (
+            <div key={i} className="h-36 rounded-3xl bg-white border border-[#D2E2F7] p-6 space-y-3">
+              <div className="w-32 h-5 rounded bg-slate-200 animate-pulse" />
+              <div className="w-full h-4 rounded bg-slate-100 animate-pulse" />
+              <div className="w-4/5 h-4 rounded bg-slate-100 animate-pulse" />
+            </div>
+          ))}
+        </main>
       </div>
     );
   }

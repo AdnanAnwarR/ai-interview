@@ -9,13 +9,20 @@ import { Sparkles, CheckCircle2, ShieldCheck, Loader2, Mail, Lock, AlertCircle }
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || '/interview/new';
+  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
+  const urlError = searchParams.get('error');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isEmailLoading, setIsEmailLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    urlError === 'OAuthSignin' || urlError === 'OAuthCallback' || urlError === 'Configuration'
+      ? 'Google Login memerlukan GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET yang valid di .env.local. Anda bisa masuk langsung menggunakan Email & Kata Sandi di bawah.'
+      : urlError
+      ? 'Terjadi kendala saat proses otentikasi. Silakan coba lagi.'
+      : null
+  );
 
   // Login dengan Google
   const handleGoogleLogin = async () => {
@@ -24,15 +31,19 @@ function LoginForm() {
     try {
       const res = await signIn('google', { callbackUrl, redirect: false });
       if (res?.error) {
-        router.push(callbackUrl);
-      } else if (res?.url) {
-        router.push(res.url);
-      } else {
-        router.push(callbackUrl);
+        setErrorMessage(
+          'Fitur Google Login belum aktif karena GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di .env.local masih kosong. Silakan gunakan formulir Email & Kata Sandi di bawah untuk langsung masuk.'
+        );
+        setIsGoogleLoading(false);
+        return;
+      }
+      if (res?.url) {
+        window.location.href = res.url;
       }
     } catch {
-      router.push(callbackUrl);
-    } finally {
+      setErrorMessage(
+        'Fitur Google Login belum aktif karena GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di .env.local masih kosong. Silakan gunakan formulir Email & Kata Sandi di bawah untuk langsung masuk.'
+      );
       setIsGoogleLoading(false);
     }
   };
@@ -57,10 +68,10 @@ function LoginForm() {
       });
 
       if (res?.error) {
-        setErrorMessage('Email atau kata sandi tidak sesuai. Silakan coba lagi.');
+        setErrorMessage('Email belum terdaftar atau kata sandi salah. Silakan buat akun terlebih dahulu jika belum mendaftar.');
       } else {
-        router.push(callbackUrl);
-        router.refresh();
+        const targetPath = email.trim().toLowerCase() === 'admin@wawancarain.id' ? '/admin' : callbackUrl;
+        window.location.href = targetPath;
       }
     } catch {
       setErrorMessage('Terjadi gangguan saat masuk. Silakan gunakan Google.');
@@ -98,6 +109,7 @@ function LoginForm() {
           type="button"
           onClick={handleGoogleLogin}
           disabled={isGoogleLoading}
+          suppressHydrationWarning
           className="w-full py-3.5 px-4 rounded-full border-2 border-slate-200 hover:border-[#4A8DF0] bg-white text-slate-700 hover:bg-slate-50 font-bold text-sm sm:text-base flex items-center justify-center gap-3 shadow-xs transition-all active:scale-98 disabled:opacity-50 cursor-pointer"
         >
           {isGoogleLoading ? (
@@ -134,7 +146,7 @@ function LoginForm() {
         </div>
 
         {/* Email & Password Form */}
-        <form onSubmit={handleEmailLogin} className="space-y-3.5">
+        <form onSubmit={handleEmailLogin} autoComplete="off" className="space-y-3.5">
           <div>
             <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider mb-1.5">
               Email
@@ -143,6 +155,9 @@ function LoginForm() {
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
                 type="email"
+                name="login_email"
+                autoComplete="off"
+                suppressHydrationWarning
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@email.com"
@@ -153,16 +168,24 @@ function LoginForm() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider mb-1.5">
-              Kata Sandi
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider">
+                Kata Sandi
+              </label>
+              <Link href="/forgot-password" className="text-xs font-semibold text-[#2F67BB] hover:underline">
+                Lupa kata sandi?
+              </Link>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
                 type="password"
+                name="login_password"
+                autoComplete="new-password"
+                suppressHydrationWarning
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
+                placeholder="••••••••"
                 required
                 className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[#D2E2F7] focus:outline-hidden focus:border-[#4A8DF0] bg-[#FAFCFF]"
               />
@@ -172,6 +195,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={isEmailLoading}
+            suppressHydrationWarning
             className="w-full py-3.5 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-sm sm:text-base shadow-md transition-all active:scale-98 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
             {isEmailLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}

@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
         email: cleanEmail,
         password: cleanPassword,
         credits: 1, // 1 Sesi gratis awal
+        lastFreeCreditAt: new Date(),
       },
     });
 

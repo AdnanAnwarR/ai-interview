@@ -7,6 +7,9 @@ export interface PricingPlan {
   tagline: string;
   price: number;
   formattedPrice: string;
+  originalPrice?: number;
+  formattedOriginalPrice?: string;
+  discountPercent?: number;
   periodText?: string;
   type: 'credits' | 'subscription';
   sessions?: number;
@@ -28,6 +31,9 @@ export const PRICING_CONFIG: {
       tagline: 'Cocok untuk persiapan kilat H-1 wawancara',
       price: 10000,
       formattedPrice: 'Rp 10.000',
+      originalPrice: 50000,
+      formattedOriginalPrice: 'Rp 50.000',
+      discountPercent: 80,
       periodText: 'sekali bayar (+1 sesi)',
       type: 'credits',
       sessions: 1,
@@ -48,6 +54,9 @@ export const PRICING_CONFIG: {
       tagline: 'Paling diminati fresh graduate menjelang seleksi kerja',
       price: 40000,
       formattedPrice: 'Rp 40.000',
+      originalPrice: 100000,
+      formattedOriginalPrice: 'Rp 100.000',
+      discountPercent: 60,
       periodText: 'sekali bayar (Rp 8.000 / sesi)',
       type: 'credits',
       sessions: 5,
@@ -69,6 +78,9 @@ export const PRICING_CONFIG: {
       tagline: 'Latihan intensif tanpa batas selama 30 hari penuh',
       price: 99000,
       formattedPrice: 'Rp 99.000',
+      originalPrice: 150000,
+      formattedOriginalPrice: 'Rp 150.000',
+      discountPercent: 34,
       periodText: 'per bulan (bebas latihan sepuasnya)',
       type: 'subscription',
       subscriptionDays: 30,

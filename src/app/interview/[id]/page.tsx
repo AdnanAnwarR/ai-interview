@@ -51,12 +51,36 @@ export default function InterviewDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0E1624] text-white flex flex-col items-center justify-center p-4">
-        <Loader2 className="w-10 h-10 text-[#4A8DF0] animate-spin mb-4" />
-        <h2 className="text-lg font-bold">Mempersiapkan Ruang Wawancara...</h2>
-        <p className="text-xs text-slate-400 mt-1">
-          Menghubungkan ke server audio dan AI rekruter.
-        </p>
+      <div className="min-h-screen bg-[#0E1624] text-white flex flex-col justify-between p-6 sm:p-10">
+        {/* Top Bar Skeleton */}
+        <div className="flex items-start justify-between">
+          <div className="space-y-2">
+            <div className="w-52 h-6 rounded-lg bg-slate-800 animate-pulse" />
+            <div className="w-32 h-4 rounded bg-slate-800/70 animate-pulse" />
+          </div>
+          <div className="flex flex-col items-end gap-3">
+            <div className="w-16 h-6 rounded-lg bg-slate-800 animate-pulse" />
+            <div className="w-24 h-28 rounded-2xl bg-slate-800/80 animate-pulse" />
+          </div>
+        </div>
+
+        {/* Center Camera / Avatar Skeleton */}
+        <div className="flex flex-col items-center justify-center my-auto space-y-4">
+          <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-slate-800 animate-pulse" />
+          <div className="w-48 h-4 rounded bg-slate-800/80 animate-pulse" />
+        </div>
+
+        {/* Bottom Subtitle, Input & Controls Skeleton */}
+        <div className="w-full max-w-5xl mx-auto space-y-4">
+          <div className="h-20 rounded-2xl bg-slate-800/70 animate-pulse" />
+          <div className="h-14 rounded-2xl bg-slate-800/50 animate-pulse" />
+          <div className="flex items-center justify-center gap-6 pt-2">
+            <div className="w-14 h-14 rounded-full bg-slate-800 animate-pulse" />
+            <div className="w-14 h-14 rounded-full bg-slate-800 animate-pulse" />
+            <div className="w-18 h-18 rounded-full bg-slate-800 animate-pulse" />
+            <div className="w-14 h-14 rounded-full bg-slate-800 animate-pulse" />
+          </div>
+        </div>
       </div>
     );
   }

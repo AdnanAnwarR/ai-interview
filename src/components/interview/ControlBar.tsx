@@ -1,43 +1,67 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Mic, MicOff, Volume2, VolumeX, AlertTriangle } from 'lucide-react';
+import { Mic, Volume2, VolumeX, Video, VideoOff, AlertTriangle } from 'lucide-react';
 
 interface ControlBarProps {
   isRecording: boolean;
   isMuted: boolean;
+  isCameraOn?: boolean;
   isAiSpeaking: boolean;
   onToggleMic: () => void;
   onToggleSpeaker: () => void;
+  onToggleCamera?: () => void;
   onEndInterview: () => void;
 }
 
 export function ControlBar({
   isRecording,
   isMuted,
+  isCameraOn,
   isAiSpeaking,
   onToggleMic,
   onToggleSpeaker,
+  onToggleCamera,
   onEndInterview,
 }: ControlBarProps) {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   return (
     <>
-      <div className="w-full flex items-center justify-center gap-6 sm:gap-8 py-4 sm:py-5 select-none">
+      <div className="w-full flex items-center justify-center gap-4 sm:gap-7 py-4 sm:py-5 select-none">
         {/* Tombol 1: Speaker (Kiri) */}
         <button
           type="button"
           onClick={onToggleSpeaker}
           title={isMuted ? 'Nyalakan suara pewawancara' : 'Bisukan suara pewawancara'}
-          className="w-13 h-13 sm:w-16 sm:h-16 rounded-full bg-[#212F45] hover:bg-[#2C3E5A] text-white flex items-center justify-center shadow-xl transition-all active:scale-95 hover:scale-105 focus:outline-hidden"
+          className="w-12 h-12 sm:w-15 sm:h-15 rounded-full bg-[#212F45] hover:bg-[#2C3E5A] text-white flex items-center justify-center shadow-xl transition-all active:scale-95 hover:scale-105 focus:outline-hidden cursor-pointer"
         >
           {isMuted ? (
-            <VolumeX className="w-6 h-6 sm:w-7 sm:h-7 text-rose-400" />
+            <VolumeX className="w-5 h-5 sm:w-6 sm:h-6 text-rose-400" />
           ) : (
-            <Volume2 className="w-6 h-6 sm:w-7 sm:h-7 text-slate-200" />
+            <Volume2 className="w-5 h-5 sm:w-6 sm:h-6 text-slate-200" />
           )}
         </button>
+
+        {/* Tombol 2: Kamera On/Off */}
+        {onToggleCamera && (
+          <button
+            type="button"
+            onClick={onToggleCamera}
+            title={isCameraOn ? 'Matikan kamera' : 'Nyalakan kamera'}
+            className={`w-12 h-12 sm:w-15 sm:h-15 rounded-full flex items-center justify-center shadow-xl transition-all active:scale-95 hover:scale-105 focus:outline-hidden cursor-pointer ${
+              isCameraOn
+                ? 'bg-[#212F45] hover:bg-[#2C3E5A] text-white'
+                : 'bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-400'
+            }`}
+          >
+            {isCameraOn ? (
+              <Video className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400" />
+            ) : (
+              <VideoOff className="w-5 h-5 sm:w-6 sm:h-6 text-rose-400" />
+            )}
+          </button>
+        )}
 
         {/* Tombol 2: Akhiri Panggilan / End Call (Tengah - Merah Besar) */}
         <button

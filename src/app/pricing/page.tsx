@@ -63,36 +63,52 @@ function PricingContent() {
     }
   }, []);
 
+  const verifyOrderStatus = async (orderId: string, planName: string) => {
+    try {
+      const statusRes = await fetch(`/api/payments/${orderId}/status`);
+      const statusData = await statusRes.json();
+      if (statusRes.ok && statusData.status === 'PAID') {
+        window.dispatchEvent(new Event('balance-updated'));
+        router.refresh();
+        setSuccessModal(`Pembayaran berhasil! ${planName} telah aktif dan saldo ditambahkan ke akun Anda.`);
+      } else {
+        window.dispatchEvent(new Event('balance-updated'));
+        router.refresh();
+        setSuccessModal(`Pembayaran sedang diproses (${planName}). Saldo akan bertambah otomatis setelah terkonfirmasi.`);
+      }
+    } catch {
+      setSuccessModal(`Pembayaran berhasil! ${planName} aktif di akun Anda.`);
+    }
+  };
+
   const handleCheckout = async (plan: PricingPlan) => {
     setSelectedPlan(plan);
     setIsProcessing(true);
     setErrorMessage(null);
 
     try {
-      const res = await fetch('/api/payment/create', {
+      const res = await fetch('/api/payments/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tierId: plan.id,
-          customerName,
-          customerEmail,
+          packageId: plan.id,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memproses pembuatan transaksi.');
+        throw new Error(data.message || data.error || 'Gagal memproses pembuatan transaksi.');
       }
 
       // 1. Coba buka via Snap Popup
-      if (typeof window !== 'undefined' && window.snap && data.token && !data.isSimulated) {
+      if (typeof window !== 'undefined' && window.snap && data.token && !data.token.startsWith('snap_sim_')) {
         window.snap.pay(data.token, {
-          onSuccess: () => {
-            setSuccessModal(`Pembayaran berhasil! ${plan.name} aktif di akun Anda.`);
+          onSuccess: async () => {
+            await verifyOrderStatus(data.orderId, plan.name);
             setIsProcessing(false);
           },
-          onPending: () => {
-            setSuccessModal('Menunggu konfirmasi pembayaran Anda.');
+          onPending: async () => {
+            await verifyOrderStatus(data.orderId, plan.name);
             setIsProcessing(false);
           },
           onError: (result: unknown) => {
@@ -100,11 +116,15 @@ function PricingContent() {
             setErrorMessage('Pembayaran dibatalkan atau terjadi kendala. Anda dapat mencoba lagi.');
             setIsProcessing(false);
           },
-          onClose: () => {
+          onClose: async () => {
+            // Cek status order sekali lagi ketika popup ditutup (jaga-jaga user sudah bayar sebelum menutup)
+            await fetch(`/api/payments/${data.orderId}/status`).catch(() => {});
+            window.dispatchEvent(new Event('balance-updated'));
+            router.refresh();
             setIsProcessing(false);
           },
         });
-      } else if (data.redirectUrl && !data.isSimulated) {
+      } else if (data.redirectUrl && !data.token?.startsWith('snap_sim_')) {
         // 2. Fallback: Langsung arahkan ke halaman pembayaran Midtrans Snap
         window.location.href = data.redirectUrl;
       } else {
@@ -192,6 +212,18 @@ function PricingContent() {
 
                 {/* Harga */}
                 <div className="my-5 pb-5 border-b border-slate-100">
+                  {plan.formattedOriginalPrice && (
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-sm font-semibold text-slate-400 line-through">
+                        {plan.formattedOriginalPrice}
+                      </span>
+                      {plan.discountPercent && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-extrabold">
+                          Diskon {plan.discountPercent}%
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-baseline gap-1">
                     <span className="text-3xl sm:text-4xl font-black text-[#1B2A41] tracking-tight">
                       {plan.formattedPrice}

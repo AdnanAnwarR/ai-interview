@@ -35,7 +35,7 @@ export function ChatSubtitle({
             </div>
           ) : subtitleText ? (
             <p className="text-base sm:text-lg md:text-xl leading-relaxed font-normal text-slate-100 select-text">
-              {subtitleText}
+              {subtitleText.replace(/<\/?[^>]+(>|$)/g, '').replace(/[*_`~#]/g, '')}
               {isStreaming && (
                 <span className="inline-block w-2 h-5 ml-1.5 bg-[#F26A2B] animate-pulse align-middle" />
               )}

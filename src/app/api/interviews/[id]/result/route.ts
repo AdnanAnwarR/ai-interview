@@ -52,25 +52,19 @@ export async function GET(
             }))
           );
 
-          if (dbSession.evaluation) {
-            const updatedEval = await db.evaluation.update({
-              where: { id: dbSession.evaluation.id },
-              data: {
-                overallScore: evalResult.overall.score,
-                json: evalResult as unknown as Prisma.InputJsonValue,
-              },
-            });
-            evaluationData = updatedEval.json;
-          } else {
-            const savedEval = await db.evaluation.create({
-              data: {
-                sessionId: dbSession.id,
-                overallScore: evalResult.overall.score,
-                json: evalResult as unknown as Prisma.InputJsonValue,
-              },
-            });
-            evaluationData = savedEval.json;
-          }
+          const savedEval = await db.evaluation.upsert({
+            where: { sessionId: dbSession.id },
+            update: {
+              overallScore: evalResult.overall.score,
+              json: evalResult as unknown as Prisma.InputJsonValue,
+            },
+            create: {
+              sessionId: dbSession.id,
+              overallScore: evalResult.overall.score,
+              json: evalResult as unknown as Prisma.InputJsonValue,
+            },
+          });
+          evaluationData = savedEval.json;
         }
 
         // Pastikan status sesi ditandai FINISHED saat melihat hasil

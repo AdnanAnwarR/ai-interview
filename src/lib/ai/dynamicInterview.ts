@@ -54,7 +54,7 @@ ${meta.promptInstruction}
 TUGAS: Berikan sapaan pembuka wawancara sepanjang 2-3 kalimat santai tapi berkarakter kuat sesuai gayamu.
 1. Sapa kandidat dengan gayamu (${meta.personaName}).
 2. Jelaskan sekilas suasana sesi wawancara ini.
-3. Ajukan 1 pertanyaan pembuka (perkenalan diri dan motivasi) yang gayanya mencerminkan kepribadianmu.
+3. Ajukan Pertanyaan ke-1 (perkenalan diri dan motivasi) yang gayanya mencerminkan kepribadianmu. Pertanyaan pembuka ini sudah dihitung sebagai pertanyaan pertama dalam sesi wawancara.
 JANGAN gunakan kalimat template seperti "Selamat datang di sesi wawancara untuk posisi...".`;
 
       for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
@@ -129,6 +129,11 @@ PERHATIAN GAYA WAWANCARA WAJIB:
 - INSTRUKSI: ${meta.promptInstruction}
 - Pertahankan nada bicara ini secara konsisten di setiap giliran pertanyaan.`;
 
+  // 0. Jika ini giliran terakhir (5/5, 8/8, atau 10/10), pastikan AI HANYA memberikan penutupan tanpa pertanyaan lagi
+  if (ctx.currentQuestionIndex && ctx.currentQuestionIndex >= ctx.totalQuestions) {
+    return createDeterministicClosingStream(messages, ctx);
+  }
+
   // 1. Coba Gemini Streaming
   try {
     const geminiStream = await streamGeminiInterviewerReply(messages, tailoredSystemPrompt);
@@ -178,14 +183,16 @@ function createStylizedContextualStream(
     ];
     reaction = friendlyReactions[Math.floor(Math.random() * friendlyReactions.length)];
 
-    if (currentQ <= 2) {
-      nextQuestion = `Boleh ceritakan salah satu proyek atau pengalaman paling berkesan yang pernah kamu kerjakan, dan apa bagian yang paling bikin kamu bangga?`;
-    } else if (currentQ === 3) {
-      nextQuestion = `Dalam bekerja, tentu kita sering berkolaborasi dengan banyak orang. Pernahkah kamu ada di situasi di mana tim saling berbeda pendapat, dan bagaimana caramu menjaga suasana tetap positif sambil mencari solusi bersama?`;
-    } else if (currentQ < ctx.totalQuestions) {
-      nextQuestion = `Menurut pandangan pribadimu, lingkungan kerja dan dukungan seperti apa yang paling bisa membantumu bertumbuh maksimal di ${ctx.company}?`;
+    if (currentQ < ctx.totalQuestions) {
+      if (currentQ <= 1) {
+        nextQuestion = `Boleh ceritakan salah satu proyek atau pengalaman paling berkesan yang pernah kamu kerjakan, dan apa bagian yang paling bikin kamu bangga?`;
+      } else if (currentQ === 2) {
+        nextQuestion = `Dalam bekerja, tentu kita sering berkolaborasi dengan banyak orang. Pernahkah kamu ada di situasi di mana tim saling berbeda pendapat, dan bagaimana caramu menjaga suasana tetap positif sambil mencari solusi bersama?`;
+      } else {
+        nextQuestion = `Menurut pandangan pribadimu, lingkungan kerja dan dukungan seperti apa yang paling bisa membantumu bertumbuh maksimal di ${ctx.company}?`;
+      }
     } else {
-      nextQuestion = `Kita sudah sampai di akhir sesi wawancara santai kita. Ada hal yang ingin kamu tanyakan ke saya seputar tim atau budaya kerja di ${ctx.company}?`;
+      nextQuestion = `Terima kasih banyak atas seluruh jawaban dan ceritamu hari ini. Sesi wawancara kita telah selesai, semoga sukses untuk tahap selanjutnya!`;
     }
   } else if (currentStyle === 'tegas') {
     // GAYA TEGAS (Alex) - Profesional, to the point, metrik & kompetensi
@@ -197,14 +204,16 @@ function createStylizedContextualStream(
     ];
     reaction = firmReactions[Math.floor(Math.random() * firmReactions.length)];
 
-    if (currentQ <= 2) {
-      nextQuestion = `Sebutkan metodologi kerja atau alur spesifik yang kamu gunakan saat menyelesaikan tugas dengan deadline ketat, dan bagaimana kamu mengukur hasilnya?`;
-    } else if (currentQ === 3) {
-      nextQuestion = `Ketika kamu menghadapi dua prioritas pekerjaan yang sama-sama mendesak dari atasan dan rekan tim, kriteria objektif apa yang kamu pakai untuk menentukan prioritas pertama?`;
-    } else if (currentQ < ctx.totalQuestions) {
-      nextQuestion = `Untuk posisi ${ctx.position} ini, apa keahlian teknis terkuatmu yang siap langsung kamu terapkan di minggu pertama bekerja di ${ctx.company}?`;
+    if (currentQ < ctx.totalQuestions) {
+      if (currentQ <= 1) {
+        nextQuestion = `Sebutkan metodologi kerja atau alur spesifik yang kamu gunakan saat menyelesaikan tugas dengan deadline ketat, dan bagaimana kamu mengukur hasilnya?`;
+      } else if (currentQ === 2) {
+        nextQuestion = `Ketika kamu menghadapi dua prioritas pekerjaan yang sama-sama mendesak dari atasan dan rekan tim, kriteria objektif apa yang kamu pakai untuk menentukan prioritas pertama?`;
+      } else {
+        nextQuestion = `Untuk posisi ${ctx.position} ini, apa keahlian teknis terkuatmu yang siap langsung kamu terapkan di minggu pertama bekerja di ${ctx.company}?`;
+      }
     } else {
-      nextQuestion = `Wawancara telah selesai dari sisi saya. Apakah ada pertanyaan profesional spesifik mengenai target kerja dan ekspektasi posisi ${ctx.position}?`;
+      nextQuestion = `Baik, seluruh pertanyaan dalam sesi wawancara ini telah selesai dijawab. Terima kasih atas waktunya.`;
     }
   } else {
     // GAYA MENANTANG / STRESS (Arya) - Kritis, menguji asumsi, logika di bawah tekanan
@@ -216,14 +225,16 @@ function createStylizedContextualStream(
     ];
     reaction = challengingReactions[Math.floor(Math.random() * challengingReactions.length)];
 
-    if (currentQ <= 2) {
-      nextQuestion = `Ceritakan kegagalan atau kesalahan terbesar yang pernah kamu perbuat dalam proyek, dan apa tindakan konkret yang kamu lakukan saat semua orang menyalahkan hasil kerjamu?`;
-    } else if (currentQ === 3) {
-      nextQuestion = `Bagaimana jika atasanmu meminta solusi yang kamu tahu secara teknis keliru dan berbahaya, sementara tenggat waktu tinggal beberapa jam? Apa tindakan tegasmu?`;
-    } else if (currentQ < ctx.totalQuestions) {
-      nextQuestion = `Banyak pelamar untuk posisi ${ctx.position} di ${ctx.company} memiliki pengalaman lebih banyak darimu. Beri saya 1 alasan paling kritis mengapa kami tidak boleh menolakmu hari ini?`;
+    if (currentQ < ctx.totalQuestions) {
+      if (currentQ <= 1) {
+        nextQuestion = `Ceritakan kegagalan atau kesalahan terbesar yang pernah kamu perbuat dalam proyek, dan apa tindakan konkret yang kamu lakukan saat semua orang menyalahkan hasil kerjamu?`;
+      } else if (currentQ === 2) {
+        nextQuestion = `Bagaimana jika atasanmu meminta solusi yang kamu tahu secara teknis keliru dan berbahaya, sementara tenggat waktu tinggal beberapa jam? Apa tindakan tegasmu?`;
+      } else {
+        nextQuestion = `Banyak pelamar untuk posisi ${ctx.position} di ${ctx.company} memiliki pengalaman lebih banyak darimu. Beri saya 1 alasan paling kritis mengapa kami tidak boleh menolakmu hari ini?`;
+      }
     } else {
-      nextQuestion = `Sesi evaluasi kritis telah usai. Jika kamu punya pertanyaan yang berbobot seputar tantangan terberat di ${ctx.company}, silakan ajukan sekarang.`;
+      nextQuestion = `Sesi wawancara kritis hari ini telah resmi selesai. Terima kasih atas jawaban dan ketahananmu selama sesi berlangsung.`;
     }
   }
 
@@ -235,6 +246,83 @@ function createStylizedContextualStream(
       for (const token of tokens) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: token })}\n\n`));
         await new Promise((r) => setTimeout(r, 22));
+      }
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  });
+}
+
+/**
+ * Penutupan deterministik pada pertanyaan terakhir (5/5, 8/8, atau 10/10):
+ * Menjamin AI tidak pernah mengajukan pertanyaan baru atau kalimat tanya di akhir sesi.
+ */
+async function createDeterministicClosingStream(
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  ctx: DynamicInterviewContext
+): Promise<ReadableStream<Uint8Array>> {
+  const encoder = new TextEncoder();
+  const currentStyle = (ctx.style === 'stress' ? 'stress' : ctx.style === 'tegas' ? 'tegas' : 'ramah') as 'ramah' | 'tegas' | 'stress';
+  const meta = STYLE_DEFINITIONS[currentStyle];
+  const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+
+  const fallbackClosing =
+    currentStyle === 'ramah'
+      ? `Terima kasih banyak atas seluruh cerita dan jawabanmu hari ini untuk posisi ${ctx.position} di ${ctx.company}. Sesi wawancara kita telah selesai, semoga sukses untuk tahap selanjutnya!`
+      : currentStyle === 'tegas'
+      ? `Baik, seluruh pertanyaan untuk posisi ${ctx.position} di ${ctx.company} telah selesai dijawab. Terima kasih atas waktu dan partisipasi Anda hari ini.`
+      : `Seluruh rangkaian wawancara kritis untuk posisi ${ctx.position} di ${ctx.company} telah resmi selesai. Terima kasih atas ketahanan dan jawaban yang kamu berikan hari ini.`;
+
+  let finalClosing = fallbackClosing;
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (apiKey && apiKey.trim().length > 10 && lastUserMessage) {
+    try {
+      const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
+      const closingPrompt = `Kamu adalah ${meta.personaName} (${meta.roleTitle}) di ${ctx.company}.
+GAYA: ${meta.toneDescription}
+Kandidat baru saja memberikan jawaban terakhirnya: "${lastUserMessage.slice(0, 500)}"
+TUGAS: Berikan 1-2 kalimat penutup wawancara yang mengapresiasi jawaban terakhir kandidat lalu menutup sesi wawancara secara resmi dengan ucapan terima kasih.
+ATURAN MUTLAK:
+- DILARANG bertanya apa pun (termasuk "apakah ada pertanyaan?").
+- DILARANG menggunakan tanda tanya (?) atau format markdown (*, _, #).`;
+
+      for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash']) {
+        try {
+          const res = await ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [{ text: closingPrompt }] }],
+            config: { temperature: 0.6, maxOutputTokens: 140 },
+          });
+          const raw = (res.text || '').replace(/<\/?[^>]+(>|$)/g, '').replace(/[*_`~#]/g, '').trim();
+          if (raw.length > 15) {
+            // Hapus kalimat apa pun yang mengandung tanda tanya agar 100% bebas pertanyaan
+            const safeSentences = raw
+              .split(/(?<=[.!?])\s+/)
+              .filter((s) => !s.includes('?') && !/\b(apakah ada|ingin kamu tanyakan|mau ditanyakan)\b/i.test(s));
+            if (safeSentences.length > 0) {
+              const joined = safeSentences.join(' ').trim();
+              finalClosing = /selesai|terima kasih|berakhir/i.test(joined)
+                ? joined
+                : `${joined} Sesi wawancara telah selesai, terima kasih atas waktunya.`;
+            }
+            break;
+          }
+        } catch {
+          // coba model berikutnya
+        }
+      }
+    } catch {
+      // gunakan fallbackClosing
+    }
+  }
+
+  const tokens = finalClosing.split(/(\s+)/);
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      for (const token of tokens) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: token })}\n\n`));
+        await new Promise((r) => setTimeout(r, 20));
       }
       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       controller.close();

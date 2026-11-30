@@ -235,8 +235,9 @@ export default function NewInterviewPage() {
 
       const data = await res.json();
 
-      if (res.status === 403 || data.error === 'QUOTA_EXCEEDED') {
-        router.push('/pricing?reason=quota_exceeded');
+      if (res.status === 403) {
+        setSubmitting(false);
+        setErrorMessage(data.message || 'Saldo sesi latihan Anda telah habis. Silakan pilih paket untuk melanjutkan.');
         return;
       }
 

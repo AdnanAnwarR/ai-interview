@@ -263,7 +263,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
               className="bg-gradient-to-r from-amber-500 to-[#F26A2B] text-white rounded-full px-4 py-1.5 font-extrabold text-sm shadow-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
             >
               <Sparkles className="w-4 h-4" />
-              PRO (Akses 30 Hari Aktif)
+              PRO Aktif
             </button>
           ) : remainingSessions > 1 ? (
             <button

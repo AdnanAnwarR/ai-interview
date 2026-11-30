@@ -158,52 +158,54 @@ export async function POST(
       }
     );
 
-    // Siapkan transform stream untuk menangkap teks lengkap dan menyimpannya ke database
+    // Siapkan transform stream untuk menangkap teks lengkap dan membersihkannya dari markdown
     let accumulatedAiResponse = '';
     const nextQuestionIndex = isLastQuestion ? currentQuestionIndex : currentQuestionIndex + 1;
+    const stripMarkdown = (str: string) =>
+      str.replace(/<\/?[^>]+(>|$)/g, '').replace(/[*_`~#]/g, '');
 
     const transformStream = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
-        // Dekode data SSE untuk mengumpulkan balasan AI
         const text = new TextDecoder().decode(chunk);
         const lines = text.split('\n');
+        let cleanedChunk = '';
         for (const line of lines) {
           if (line.startsWith('data: ') && !line.includes('[DONE]')) {
             try {
               const data = JSON.parse(line.slice(6));
-              if (data.text) accumulatedAiResponse += data.text;
+              if (data.text) {
+                const cleanText = stripMarkdown(data.text);
+                accumulatedAiResponse += cleanText;
+                cleanedChunk += `data: ${JSON.stringify({ text: cleanText })}\n\n`;
+              }
             } catch {
-              // ignore json parse error
+              cleanedChunk += line + '\n';
             }
+          } else if (line) {
+            cleanedChunk += line + '\n';
           }
         }
-        controller.enqueue(chunk);
+        controller.enqueue(new TextEncoder().encode(cleanedChunk || text));
       },
       async flush() {
         // Simpan balasan AI ke database setelah stream selesai
-        if (accumulatedAiResponse.trim()) {
+        const finalCleanResponse = stripMarkdown(accumulatedAiResponse).trim();
+        if (finalCleanResponse) {
           try {
             await db.message.create({
               data: {
                 sessionId: id,
                 role: 'assistant',
-                content: accumulatedAiResponse.trim(),
+                content: finalCleanResponse,
                 questionIndex: nextQuestionIndex,
               },
             });
 
             // Jika pertanyaan terakhir atau AI menutup wawancara, tandai sesi selesai
-            const lowerResp = accumulatedAiResponse.toLowerCase();
-            const isTerminatedByAi =
-              isLastQuestion ||
-              lowerResp.includes('sesi wawancara ini saya akhiri') ||
-              lowerResp.includes('sesi wawancara kita akhiri') ||
-              lowerResp.includes('silakan meninggalkan ruangan') ||
-              lowerResp.includes('sesi wawancara telah berakhir') ||
-              lowerResp.includes('sesi wawancara kita cukupkan') ||
-              lowerResp.includes('wawancara kita sudahi') ||
-              lowerResp.includes('mari kita lihat evaluasi') ||
-              lowerResp.includes('sesi wawancara selesai');
+            const AI_TERMINATION_REGEX =
+              /((kita|saya)\s+(resmi\s+)?(akhiri|sudahi|cukupkan|tutup)\s+(sesi|wawancara)|(sesi|wawancara)\s+(ini\s+)?(hari\s+ini\s+)?(resmi\s+)?(saya\s+|kita\s+)?(akhiri|sudahi|cukupkan|tutup|selesai)|silakan\s+(untuk\s+)?(meninggalkan|tinggalkan|keluar(\s+dari)?)\s+ruangan|sampai\s+di\s+sini\s+(dulu\s+)?(ya|sesi|wawancara)|sesi\s+(wawancara\s+)?(telah\s+)?(berakhir|selesai)|mari\s+kita\s+lihat\s+(hasil\s+)?evaluasi|terima\s+kasih\s+atas\s+waktunya,\s*sesi\s+selesai)/i;
+
+            const isTerminatedByAi = isLastQuestion || AI_TERMINATION_REGEX.test(finalCleanResponse);
 
             if (isTerminatedByAi) {
               await db.interviewSession.update({

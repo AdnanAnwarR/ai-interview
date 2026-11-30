@@ -6,9 +6,10 @@ import { Camera } from 'lucide-react';
 interface SelfViewProps {
   isCameraOn: boolean;
   onToggleCamera: () => void;
+  onCameraError?: () => void;
 }
 
-export function SelfView({ isCameraOn, onToggleCamera }: SelfViewProps) {
+export function SelfView({ isCameraOn, onToggleCamera, onCameraError }: SelfViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -38,6 +39,9 @@ export function SelfView({ isCameraOn, onToggleCamera }: SelfViewProps) {
           }
         } catch (err) {
           console.warn('Izin kamera tidak diberikan atau perangkat tidak ditemukan:', err);
+          if (active && onCameraError) {
+            onCameraError();
+          }
         }
       } else {
         if (streamRef.current) {

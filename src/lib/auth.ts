@@ -7,18 +7,30 @@ declare module 'next-auth' {
   interface Session extends DefaultSession {
     user: {
       id: string;
+      role?: string;
       credits?: number;
       subscriptionUntil?: Date | null;
     } & DefaultSession['user'];
   }
 }
 
+const isGoogleConfigured = Boolean(
+  process.env.GOOGLE_CLIENT_ID &&
+  process.env.GOOGLE_CLIENT_SECRET &&
+  !process.env.GOOGLE_CLIENT_ID.includes('dummy') &&
+  process.env.GOOGLE_CLIENT_ID.trim().length > 0
+);
+
 export const authOptions: NextAuthOptions = {
   providers: [
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID || 'dummy-google-client-id',
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'dummy-google-client-secret',
-    }),
+    ...(isGoogleConfigured
+      ? [
+          GoogleProvider({
+            clientId: process.env.GOOGLE_CLIENT_ID!.trim(),
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+          }),
+        ]
+      : []),
     CredentialsProvider({
       id: 'credentials',
       name: 'Email & Password',
@@ -28,36 +40,23 @@ export const authOptions: NextAuthOptions = {
         name: { label: 'Nama', type: 'text' },
       },
       async authorize(credentials) {
-        if (!credentials?.email) return null;
+        if (!credentials?.email || !credentials?.password) return null;
         try {
           const email = credentials.email.trim().toLowerCase();
-          const password = credentials.password || '';
-          const name = credentials.name?.trim() || email.split('@')[0];
+          const password = credentials.password.trim();
 
-          let user = await db.user.findUnique({
+          const user = await db.user.findUnique({
             where: { email },
           });
 
+          // Tolak login jika akun belum terdaftar di database (wajib registrasi dulu)
           if (!user) {
-            user = await db.user.create({
-              data: {
-                email,
-                name,
-                password,
-                credits: 1, // Sesi gratis awal = 1 per akun
-              },
-            });
-          } else {
-            // Jika akun sudah memiliki kata sandi, validasi kecocokannya
-            if (user.password && user.password !== password) {
-              return null;
-            }
-            if (!user.password && password) {
-              user = await db.user.update({
-                where: { email },
-                data: { password },
-              });
-            }
+            return null;
+          }
+
+          // Tolak jika akun tidak memiliki password (misal daftar lewat Google) atau password salah
+          if (!user.password || user.password !== password) {
+            return null;
           }
 
           return {
@@ -65,6 +64,7 @@ export const authOptions: NextAuthOptions = {
             email: user.email,
             name: user.name,
             image: user.image,
+            role: user.role,
           };
         } catch (err) {
           console.error('Credentials auth error:', err);
@@ -85,20 +85,30 @@ export const authOptions: NextAuthOptions = {
         return true;
       }
       try {
-        // Upsert user to ensure initial 1 credit for OAuth (misal Google)
-        await db.user.upsert({
-          where: { email: user.email },
-          update: {
-            name: user.name,
-            image: user.image,
-          },
-          create: {
-            email: user.email,
-            name: user.name,
-            image: user.image,
-            credits: 1, // Sesi gratis awal = 1 per akun
-          },
+        const normalizedEmail = user.email.trim().toLowerCase();
+        const existingUser = await db.user.findUnique({
+          where: { email: normalizedEmail },
         });
+
+        if (!existingUser) {
+          await db.user.create({
+            data: {
+              email: normalizedEmail,
+              name: user.name,
+              image: user.image,
+              credits: 1, // Sesi gratis awal = 1 per akun
+              lastFreeCreditAt: new Date(),
+            },
+          });
+        } else {
+          await db.user.update({
+            where: { email: normalizedEmail },
+            data: {
+              name: existingUser.name || user.name,
+              image: existingUser.image || user.image,
+            },
+          });
+        }
         return true;
       } catch (err) {
         console.error('Error during signIn user sync:', err);
@@ -117,6 +127,7 @@ export const authOptions: NextAuthOptions = {
             });
             if (dbUser) {
               session.user.id = dbUser.id;
+              session.user.role = dbUser.role;
               session.user.credits = dbUser.credits;
               session.user.subscriptionUntil = dbUser.subscriptionUntil;
             }
@@ -130,6 +141,17 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
+        token.role = (user as { role?: string }).role || 'USER';
+      } else if (token.email && !token.role) {
+        try {
+          const dbUser = await db.user.findUnique({
+            where: { email: token.email },
+            select: { role: true },
+          });
+          token.role = dbUser?.role || 'USER';
+        } catch {
+          token.role = 'USER';
+        }
       }
       return token;
     },
@@ -160,32 +182,12 @@ export async function getCurrentUser() {
           name: session.user.name || 'Pengguna Wawancarain',
           image: session.user.image,
           credits: 1,
+          lastFreeCreditAt: new Date(),
         },
       });
     }
 
     return user;
-  }
-
-  // Fallback pengujian untuk lingkungan development / sandbox jika sesi Google belum terpasang
-  if (process.env.NODE_ENV !== 'production') {
-    const demoEmail = 'dev-candidate@wawancarain.id';
-    let devUser = await db.user.findUnique({
-      where: { email: demoEmail },
-    });
-
-    if (!devUser) {
-      devUser = await db.user.create({
-        data: {
-          id: 'dev_user_wawancarain',
-          email: demoEmail,
-          name: 'Developer Test Candidate',
-          credits: 3,
-        },
-      });
-    }
-
-    return devUser;
   }
 
   return null;
