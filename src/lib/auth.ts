@@ -43,7 +43,7 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) return null;
         try {
           const email = credentials.email.trim().toLowerCase();
-          const password = credentials.password.trim();
+          const password = credentials.password;
 
           const user = await db.user.findUnique({
             where: { email },
@@ -54,8 +54,14 @@ export const authOptions: NextAuthOptions = {
             return null;
           }
 
-          // Tolak jika akun tidak memiliki password (misal daftar lewat Google) atau password salah
-          if (!user.password || user.password !== password) {
+          // Tolak jika akun tidak memiliki password (misal daftar lewat Google)
+          if (!user.password) {
+            return null;
+          }
+
+          // Bandingkan password — coba exact match dulu, lalu trimmed match untuk toleransi
+          const isMatch = user.password === password || user.password === password.trim();
+          if (!isMatch) {
             return null;
           }
 

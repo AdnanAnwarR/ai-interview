@@ -4,7 +4,7 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
-import { Sparkles, CheckCircle2, ShieldCheck, Loader2, Mail, Lock, AlertCircle } from 'lucide-react';
+import { Sparkles, CheckCircle2, ShieldCheck, Loader2, Mail, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 function LoginForm() {
   const router = useRouter();
@@ -14,11 +14,14 @@ function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isEmailLoading, setIsEmailLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     urlError === 'OAuthSignin' || urlError === 'OAuthCallback' || urlError === 'Configuration'
-      ? 'Google Login memerlukan GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET yang valid di .env.local. Anda bisa masuk langsung menggunakan Email & Kata Sandi di bawah.'
+      ? 'Terjadi kendala saat login Google. Silakan coba lagi atau gunakan email & kata sandi.'
+      : urlError === 'CredentialsSignin'
+      ? 'Email atau kata sandi tidak valid. Silakan periksa kembali.'
       : urlError
       ? 'Terjadi kendala saat proses otentikasi. Silakan coba lagi.'
       : null
@@ -29,21 +32,9 @@ function LoginForm() {
     setIsGoogleLoading(true);
     setErrorMessage(null);
     try {
-      const res = await signIn('google', { callbackUrl, redirect: false });
-      if (res?.error) {
-        setErrorMessage(
-          'Fitur Google Login belum aktif karena GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di .env.local masih kosong. Silakan gunakan formulir Email & Kata Sandi di bawah untuk langsung masuk.'
-        );
-        setIsGoogleLoading(false);
-        return;
-      }
-      if (res?.url) {
-        window.location.href = res.url;
-      }
+      await signIn('google', { callbackUrl });
     } catch {
-      setErrorMessage(
-        'Fitur Google Login belum aktif karena GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di .env.local masih kosong. Silakan gunakan formulir Email & Kata Sandi di bawah untuk langsung masuk.'
-      );
+      setErrorMessage('Gagal memulai login Google. Silakan coba lagi.');
       setIsGoogleLoading(false);
     }
   };
@@ -51,7 +42,7 @@ function LoginForm() {
   // Login dengan Email & Password
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || !password) {
       setErrorMessage('Mohon masukkan email dan kata sandi.');
       return;
     }
@@ -60,44 +51,33 @@ function LoginForm() {
     setErrorMessage(null);
 
     try {
-      const credentials = {
-        email: email.trim(),
-        password: password.trim(),
-        redirect: false as const,
+      const res = await signIn('credentials', {
+        email: email.trim().toLowerCase(),
+        password: password,
+        redirect: false,
         callbackUrl,
-      };
+      });
 
-      let res;
-      try {
-        res = await signIn('credentials', credentials);
-      } catch (err) {
-        // "Failed to fetch" biasanya terjadi saat dev server restart/compile.
-        // Coba sekali lagi setelah jeda singkat sebelum menyerah.
-        const isNetworkError =
-          err instanceof TypeError &&
-          /failed to fetch|networkerror|load failed/i.test(err.message);
-        if (!isNetworkError) throw err;
-        await new Promise((r) => setTimeout(r, 1500));
-        res = await signIn('credentials', credentials);
+      if (!res) {
+        setErrorMessage('Server tidak merespons. Silakan coba lagi.');
+        return;
       }
 
-      if (res?.error) {
-        setErrorMessage('Email belum terdaftar atau kata sandi salah. Silakan buat akun terlebih dahulu jika belum mendaftar.');
-      } else if (!res) {
-        setErrorMessage('Server login tidak merespons. Silakan coba lagi.');
-      } else {
-        const targetPath = email.trim().toLowerCase() === 'admin@wawancarain.id' ? '/admin' : callbackUrl;
-        window.location.href = targetPath;
+      if (res.error) {
+        setErrorMessage(
+          'Email belum terdaftar atau kata sandi salah. Silakan periksa kembali atau buat akun baru.'
+        );
+        return;
+      }
+
+      if (res.ok) {
+        // Gunakan router.push agar session NextAuth ter-refresh dengan benar
+        router.push(callbackUrl);
+        router.refresh();
       }
     } catch (err) {
-      // Tampilkan penyebab asli saat development agar mudah didiagnosis.
-      console.error('[login] Gagal memanggil signIn:', err);
-      const detail = err instanceof Error ? err.message : String(err);
-      setErrorMessage(
-        process.env.NODE_ENV === 'development'
-          ? `Terjadi gangguan saat masuk: ${detail}`
-          : 'Terjadi gangguan saat masuk. Silakan coba lagi beberapa saat lagi.'
-      );
+      console.error('[login] signIn error:', err);
+      setErrorMessage('Terjadi gangguan saat masuk. Silakan coba lagi beberapa saat lagi.');
     } finally {
       setIsEmailLoading(false);
     }
@@ -126,13 +106,12 @@ function LoginForm() {
         </div>
       )}
 
-      {/* Tombol Masuk dengan Google */}
       <div className="space-y-4">
+        {/* Tombol Masuk dengan Google */}
         <button
           type="button"
           onClick={handleGoogleLogin}
-          disabled={isGoogleLoading}
-          suppressHydrationWarning
+          disabled={isGoogleLoading || isEmailLoading}
           className="w-full py-3.5 px-4 rounded-full border-2 border-slate-200 hover:border-[#4A8DF0] bg-white text-slate-700 hover:bg-slate-50 font-bold text-sm sm:text-base flex items-center justify-center gap-3 shadow-xs transition-all active:scale-98 disabled:opacity-50 cursor-pointer"
         >
           {isGoogleLoading ? (
@@ -149,7 +128,7 @@ function LoginForm() {
               />
               <path
                 fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
               />
               <path
                 fill="#EA4335"
@@ -169,18 +148,18 @@ function LoginForm() {
         </div>
 
         {/* Email & Password Form */}
-        <form onSubmit={handleEmailLogin} autoComplete="off" className="space-y-3.5">
+        <form onSubmit={handleEmailLogin} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider mb-1.5">
+            <label htmlFor="login_email" className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider mb-1.5">
               Email
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="login_email"
                 type="email"
-                name="login_email"
-                autoComplete="off"
-                suppressHydrationWarning
+                name="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@email.com"
@@ -192,7 +171,7 @@ function LoginForm() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider">
+              <label htmlFor="login_password" className="block text-xs font-bold text-[#1B2A41] uppercase tracking-wider">
                 Kata Sandi
               </label>
               <Link href="/forgot-password" className="text-xs font-semibold text-[#2F67BB] hover:underline">
@@ -202,27 +181,35 @@ function LoginForm() {
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
-                type="password"
-                name="login_password"
-                autoComplete="new-password"
-                suppressHydrationWarning
+                id="login_password"
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[#D2E2F7] focus:outline-hidden focus:border-[#4A8DF0] bg-[#FAFCFF]"
+                className="w-full pl-10 pr-11 py-2.5 text-sm rounded-xl border border-[#D2E2F7] focus:outline-hidden focus:border-[#4A8DF0] bg-[#FAFCFF]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 transition-colors"
+                tabIndex={-1}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
           <button
             type="submit"
-            disabled={isEmailLoading}
-            suppressHydrationWarning
+            disabled={isEmailLoading || isGoogleLoading}
             className="w-full py-3.5 rounded-full bg-[#F26A2B] hover:bg-[#D85619] text-white font-bold text-sm sm:text-base shadow-md transition-all active:scale-98 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
           >
             {isEmailLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            <span>Masuk Sekarang</span>
+            <span>{isEmailLoading ? 'Memproses...' : 'Masuk Sekarang'}</span>
           </button>
         </form>
       </div>
@@ -247,7 +234,14 @@ function LoginForm() {
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 text-center">
+        <div className="mt-5 text-center text-sm text-[#4F637E]">
+          Belum punya akun?{' '}
+          <Link href="/register" className="font-bold text-[#F26A2B] hover:underline">
+            Daftar gratis
+          </Link>
+        </div>
+
+        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 text-center">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
           <span>Privasi data dan rekaman suara aman terenkripsi.</span>
         </div>
