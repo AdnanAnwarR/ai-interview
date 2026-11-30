@@ -4,6 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { evaluateInterview } from '@/lib/ai/claude';
 import { Prisma } from '@prisma/client';
 
+export const maxDuration = 60;
+
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

@@ -6,6 +6,8 @@ import { checkRateLimit } from '@/lib/ratelimit';
 import { streamDynamicInterviewerReply } from '@/lib/ai/dynamicInterview';
 import { buildInterviewerSystemPrompt } from '@/lib/ai/claude';
 
+export const maxDuration = 60;
+
 const chatInputSchema = z
   .object({
     content: z.string().trim().max(2000).optional(),

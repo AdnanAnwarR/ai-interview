@@ -5,6 +5,8 @@ import { evaluateInterview } from '@/lib/ai/claude';
 import { interviewStore } from '@/lib/store/interviewStore';
 import { Prisma } from '@prisma/client';
 
+export const maxDuration = 60;
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

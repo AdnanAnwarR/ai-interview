@@ -6,6 +6,8 @@ import { ScorecardReport, AnswerScore } from '@/types/interview';
 import { getEvaluationSystemPrompt } from '@/lib/ai/prompts';
 import { checkRateLimit } from '@/lib/ratelimit';
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';

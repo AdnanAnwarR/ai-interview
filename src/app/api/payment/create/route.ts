@@ -5,6 +5,8 @@ import { createMidtransTransaction } from '@/lib/payment/midtrans';
 import { checkRateLimit } from '@/lib/ratelimit';
 import { interviewStore } from '@/lib/store/interviewStore';
 
+export const maxDuration = 30;
+
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';

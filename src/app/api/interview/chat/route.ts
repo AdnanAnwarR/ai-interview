@@ -5,6 +5,9 @@ import { generateClaudeInterviewReply } from '@/lib/ai/anthropic';
 import { getSystemPromptForInterview } from '@/lib/ai/prompts';
 import { checkRateLimit } from '@/lib/ratelimit';
 
+// Vercel: request AI bisa lebih lama dari default function timeout.
+export const maxDuration = 60;
+
 const PROFANITY_WORDS = [
   'anjing', 'babi', 'bangsat', 'kontol', 'memek', 'goblok', 'tolol', 
   'tai', 'bajingan', 'kampret', 'brengsek', 'perek', 'sialan', 'bodoh', 

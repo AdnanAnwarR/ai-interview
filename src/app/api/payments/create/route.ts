@@ -6,6 +6,8 @@ import { checkRateLimit } from '@/lib/ratelimit';
 import { getPackageById } from '@/config/pricing';
 import { createMidtransTransaction } from '@/lib/payment/midtrans';
 
+export const maxDuration = 30;
+
 const createPaymentSchema = z.object({
   packageId: z.string().trim().min(1, 'Package ID wajib diisi'),
 });
