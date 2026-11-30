@@ -21,8 +21,17 @@ function createPrismaClient(): PrismaClient {
     ssl: isNeonOrCloud ? { rejectUnauthorized: false } : undefined,
     max: isNeonOrCloud ? 10 : 20, // Optimasi connection pool untuk serverless
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    // Neon free tier bisa "bangun" dari idle lebih dari 5 detik.
+    connectionTimeoutMillis: 15000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
+
+  // Jangan biarkan koneksi idle yang diputus Neon membuat proses crash.
+  pool.on('error', (err) => {
+    console.error('[db] Unexpected idle client error:', err.message);
+  });
+
   const adapter = new PrismaPg(pool);
 
   return new PrismaClient({
