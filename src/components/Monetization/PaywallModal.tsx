@@ -64,59 +64,24 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const res = await fetch('/api/payment/create', {
+      const res = await fetch('/api/payments/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tierId: currentTier.id,
-          customerName: 'Kandidat Wawancarain',
-          customerEmail: 'kandidat@wawancarain.id',
-        }),
+        body: JSON.stringify({ packageId: currentTier.id }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memproses transaksi.');
+        throw new Error(data.message || data.error || 'Gagal memproses transaksi.');
       }
 
-      const windowSnap = (window as unknown as { snap?: { pay: (token: string, options: Record<string, unknown>) => void } }).snap;
-      
-      // 1. Coba via Snap Popup
-      if (windowSnap && data.token && !data.isSimulated) {
-        windowSnap.pay(data.token, {
-          onSuccess: () => {
-            setPaymentSuccess(true);
-            setTimeout(() => {
-              onSuccessUpgrade(
-                currentTier.id === 'unlimited_monthly' ? 'pro' : 'free',
-                currentTier.sessions
-              );
-              onClose();
-            }, 1000);
-          },
-          onPending: () => {
-            alert('Menunggu konfirmasi pembayaran Anda.');
-            onClose();
-          },
-          onError: () => {
-            setErrorMessage('Pembayaran dibatalkan atau terjadi kendala.');
-            setIsProcessing(false);
-          },
-          onClose: () => {
-            setIsProcessing(false);
-          },
-        });
-        setIsProcessing(false);
+      if (data.invoiceUrl) {
+        // Arahkan ke halaman pembayaran Xendit
+        window.location.href = data.invoiceUrl;
         return;
       }
 
-      // 2. Fallback: Direct Redirection ke Midtrans
-      if (data.redirectUrl && !data.isSimulated) {
-        window.location.href = data.redirectUrl;
-        return;
-      }
-
-      // 3. Fallback Simulasi
+      // Mode simulasi development
       setIsProcessing(false);
       setPaymentSuccess(true);
       setTimeout(() => {
@@ -200,11 +165,11 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
           <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              <span className="text-xs font-semibold text-[#1B2A41]">Pembayaran Aman via Midtrans Snap</span>
+              <span className="text-xs font-semibold text-[#1B2A41]">Pembayaran Aman via Xendit</span>
             </div>
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2F67BB]">
               <CreditCard className="w-3.5 h-3.5" />
-              <span>QRIS • BCA • Mandiri • GoPay</span>
+              <span>QRIS • GoPay • OVO • Transfer Bank</span>
             </div>
           </div>
 
@@ -217,7 +182,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             {isProcessing ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Mempersiapkan Pembayaran Midtrans...</span>
+                <span>Menghubungkan ke pembayaran...</span>
               </>
             ) : paymentSuccess ? (
               <>

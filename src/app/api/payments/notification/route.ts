@@ -1,72 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { verifyMidtransSignature } from '@/lib/payment/midtrans';
+import { verifyXenditWebhook, mapXenditStatus } from '@/lib/payment/xendit';
 import { getPackageById } from '@/config/pricing';
 import { Prisma } from '@prisma/client';
 
 export async function POST(req: NextRequest) {
   try {
+    // Verifikasi X-CALLBACK-TOKEN dari Xendit
+    const callbackToken = req.headers.get('x-callback-token') || '';
+    if (!verifyXenditWebhook(callbackToken)) {
+      return NextResponse.json(
+        { error: 'INVALID_TOKEN', message: 'Callback token tidak valid.' },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
 
+    // Xendit Invoice callback payload
     const {
-      order_id,
-      status_code,
-      gross_amount,
-      signature_key,
-      transaction_status,
-      fraud_status,
+      external_id,   // = orderId kita
+      status,        // PAID | EXPIRED | PENDING
+      paid_amount,
     } = body;
 
-    if (!order_id || !status_code || !gross_amount || !signature_key) {
+    if (!external_id || !status) {
       return NextResponse.json(
-        { error: 'PAYLOAD_INCOMPLETE', message: 'Parameter notifikasi Midtrans tidak lengkap.' },
+        { error: 'PAYLOAD_INCOMPLETE', message: 'Parameter notifikasi Xendit tidak lengkap.' },
         { status: 400 }
       );
     }
 
-    // Verifikasi signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)
-    // Lewatkan verifikasi jika ServerKey berupa mock/sandbox testing lokal
-    const isMock = !process.env.MIDTRANS_SERVER_KEY || process.env.MIDTRANS_SERVER_KEY.includes('placeholder');
-    if (!isMock) {
-      const isValid = verifyMidtransSignature(order_id, status_code, gross_amount, signature_key);
-      if (!isValid) {
-        return NextResponse.json(
-          { error: 'INVALID_SIGNATURE', message: 'Signature key tidak valid.' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Cari Order di database
+    // Cari Order di database berdasarkan external_id (= orderId)
     const order = await db.order.findUnique({
-      where: { id: order_id },
+      where: { id: external_id },
       include: { user: true },
     });
 
     if (!order) {
       return NextResponse.json(
-        { error: 'ORDER_NOT_FOUND', message: `Order ${order_id} tidak ditemukan.` },
+        { error: 'ORDER_NOT_FOUND', message: `Order ${external_id} tidak ditemukan.` },
         { status: 404 }
       );
     }
 
-    // Pemetaan status transaksi Midtrans
-    let targetStatus: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' = 'PENDING';
-
-    if (
-      transaction_status === 'settlement' ||
-      (transaction_status === 'capture' && fraud_status === 'accept')
-    ) {
-      targetStatus = 'PAID';
-    } else if (transaction_status === 'pending') {
-      targetStatus = 'PENDING';
-    } else if (transaction_status === 'expire') {
-      targetStatus = 'EXPIRED';
-    } else if (['deny', 'cancel', 'failure'].includes(transaction_status)) {
-      targetStatus = 'FAILED';
-    }
-
-    // IDEMPOTEN: Jangan menambahkan saldo dua kali jika order sudah berstatus PAID
+    // IDEMPOTEN: Jangan memproses ulang jika order sudah PAID
     if (order.status === 'PAID') {
       return NextResponse.json({
         status: 'OK',
@@ -74,6 +52,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const targetStatus = mapXenditStatus(status);
     const pkg = getPackageById(order.packageId);
 
     // Proses dalam satu transaksi database atomik
@@ -88,31 +67,27 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // 2. Jika status PAID, tambah saldo atau perpanjang durasi langganan
+      // 2. Jika PAID, tambah kredit atau perpanjang langganan
       if (targetStatus === 'PAID' && pkg) {
         if (pkg.type === 'credits') {
-          // Tambah saldo sesi
           await tx.user.update({
             where: { id: order.userId },
             data: {
-              credits: {
-                increment: pkg.sessions || 1,
-              },
+              credits: { increment: pkg.sessions || 1 },
             },
           });
         } else if (pkg.type === 'subscription') {
-          // Perpanjang langganan
-          const currentExpiry = order.user?.subscriptionUntil ? new Date(order.user.subscriptionUntil) : null;
-          const baseDate = currentExpiry && currentExpiry > new Date() ? currentExpiry : new Date();
+          const currentExpiry = order.user?.subscriptionUntil
+            ? new Date(order.user.subscriptionUntil)
+            : null;
+          const baseDate =
+            currentExpiry && currentExpiry > new Date() ? currentExpiry : new Date();
           const daysToAdd = pkg.subscriptionDays || 30;
-
           const newExpiry = new Date(baseDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000);
 
           await tx.user.update({
             where: { id: order.userId },
-            data: {
-              subscriptionUntil: newExpiry,
-            },
+            data: { subscriptionUntil: newExpiry },
           });
         }
       }
@@ -122,11 +97,12 @@ export async function POST(req: NextRequest) {
       status: 'OK',
       orderId: order.id,
       paymentStatus: targetStatus,
+      paidAmount: paid_amount,
     });
   } catch (error) {
-    console.error('Midtrans notification error:', error);
+    console.error('Xendit notification error:', error);
     return NextResponse.json(
-      { error: 'INTERNAL_ERROR', message: 'Gagal memproses webhook Midtrans.' },
+      { error: 'INTERNAL_ERROR', message: 'Gagal memproses webhook Xendit.' },
       { status: 500 }
     );
   }
