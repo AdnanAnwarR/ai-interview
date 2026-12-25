@@ -1,6 +1,6 @@
 /**
  * Icyriel Services Payment Gateway API (Dynamic QRIS)
- * Base URL default: https://topup.icyriel.id
+ * Base URL default: https://api.icyriel.id
  * Auth header: X-SERVICE-KEY: <ICYRIEL_SERVICE_KEY>
  */
 
@@ -30,7 +30,7 @@ export interface IcyrielPaymentStatusData {
   paid_at: string | null;
 }
 
-const DEFAULT_ICYRIEL_BASE_URL = 'https://topup.icyriel.id';
+const DEFAULT_ICYRIEL_BASE_URL = 'https://api.icyriel.id';
 const DEFAULT_EXPIRES_IN_MS = 15 * 60 * 1000; // 15 menit
 
 export function getIcyrielBaseUrl(): string {
