@@ -38,6 +38,14 @@ interface AdminOrder {
   status: string;
   createdAt: string;
   paidAt: string | null;
+  midtransPayload?: {
+    customerReportedPaid?: boolean;
+    senderName?: string;
+    customerReportedAt?: string;
+    autoVerified?: boolean;
+    verifiedVia?: string;
+    uniqueCode?: number;
+  } | null;
   user: { name: string | null; email: string | null };
 }
 
@@ -81,7 +89,7 @@ interface AdminOverviewData {
   systemHealth: {
     database: boolean;
     geminiConfigured: boolean;
-    midtransConfigured: boolean;
+    qrisConfigured: boolean;
     googleOAuthConfigured: boolean;
   };
   users: AdminUser[];
@@ -146,15 +154,19 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleVerifyOrder = async (orderId: string) => {
+  const handleOrderDecision = async (orderId: string, action: 'approve' | 'reject') => {
     setActionLoading(`order-${orderId}`);
     try {
-      const res = await fetch(`/api/payments/${orderId}/status`);
+      const res = await fetch(`/api/admin/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
       const json = await res.json();
-      showToast(`Status Order ${orderId}: ${json.status || 'Diperiksa'}`);
+      showToast(json.message || `Order ${orderId} diperbarui.`);
       await fetchOverview();
     } catch {
-      showToast('Gagal memeriksa status ke Midtrans.');
+      showToast('Gagal memperbarui status order.');
     } finally {
       setActionLoading(null);
     }
@@ -350,7 +362,7 @@ export default function AdminDashboardPage() {
                 {[
                   { label: 'Neon PostgreSQL', ok: data?.systemHealth.database },
                   { label: 'Google Gemini API', ok: data?.systemHealth.geminiConfigured },
-                  { label: 'Midtrans Payment', ok: data?.systemHealth.midtransConfigured },
+                  { label: 'QRIS Adnan Store', ok: data?.systemHealth.qrisConfigured },
                   { label: 'Google OAuth Login', ok: data?.systemHealth.googleOAuthConfigured },
                 ].map((srv) => (
                   <div
@@ -541,7 +553,7 @@ export default function AdminDashboardPage() {
         {/* TAB 3: ORDERS */}
         {activeTab === 'orders' && (
           <div className="bg-white rounded-3xl border border-[#D2E2F7] p-6 shadow-xs">
-            <h2 className="font-bold text-base text-[#1B2A41] mb-4">Riwayat Transaksi Midtrans</h2>
+            <h2 className="font-bold text-base text-[#1B2A41] mb-4">Riwayat Transaksi QRIS</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -561,6 +573,11 @@ export default function AdminDashboardPage() {
                       <td className="py-3 pr-4">
                         <div className="font-bold">{o.user?.name || '-'}</div>
                         <div className="text-slate-500">{o.user?.email}</div>
+                        {o.midtransPayload?.senderName && (
+                          <div className="text-[11px] text-[#2F67BB] font-semibold mt-0.5">
+                            Pengirim: {o.midtransPayload.senderName}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-4 font-semibold">{o.packageId}</td>
                       <td className="py-3 pr-4 font-bold">
@@ -578,17 +595,37 @@ export default function AdminDashboardPage() {
                         >
                           {o.status}
                         </span>
+                        {o.status === 'PAID' && o.midtransPayload?.autoVerified && (
+                          <span className="block text-[10px] font-bold text-emerald-700 mt-1">
+                            Auto via Webhook
+                          </span>
+                        )}
+                        {o.status === 'PENDING' && o.midtransPayload?.customerReportedPaid && (
+                          <span className="block text-[10px] font-bold text-[#F26A2B] mt-1">
+                            User Konfirmasi Bayar
+                          </span>
+                        )}
                       </td>
                       <td className="py-3">
                         {o.status === 'PENDING' && (
-                          <button
-                            type="button"
-                            onClick={() => handleVerifyOrder(o.id)}
-                            disabled={actionLoading === `order-${o.id}`}
-                            className="px-2.5 py-1 rounded-lg bg-[#EAF2FE] hover:bg-[#2F67BB] hover:text-white text-[#2F67BB] font-bold cursor-pointer"
-                          >
-                            Verifikasi Midtrans
-                          </button>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOrderDecision(o.id, 'approve')}
+                              disabled={actionLoading === `order-${o.id}`}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-600 hover:text-white text-emerald-800 font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Setujui (Aktifkan)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOrderDecision(o.id, 'reject')}
+                              disabled={actionLoading === `order-${o.id}`}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Tolak
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/ratelimit';
 import { getPackageById } from '@/config/pricing';
-import { createMidtransTransaction } from '@/lib/payment/midtrans';
+import {
+  buildDynamicQris,
+  formatRupiah,
+  generateQrisDataUrl,
+  getQrisMerchantInfo,
+  getQrisOrderExpiryMinutes,
+  pickAvailableUniqueCode,
+} from '@/lib/payment/qris';
+import type { OrderMetadata } from '@/lib/payment/orders';
 
 export const maxDuration = 30;
 
@@ -52,65 +61,93 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const expiryMinutes = getQrisOrderExpiryMinutes();
+    const cutoff = new Date(Date.now() - expiryMinutes * 60 * 1000);
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
+
+    // Cari nominal PENDING aktif agar kode unik tidak bentrok
+    const activeOrders = await db.order.findMany({
+      where: {
+        status: 'PENDING',
+        createdAt: { gte: cutoff },
+        amount: {
+          gte: pkg.price + 1,
+          lte: pkg.price + 999,
+        },
+      },
+      select: { amount: true },
+    });
+
+    const usedCodes = new Set<number>(
+      activeOrders.map((o) => o.amount - pkg.price).filter((c) => c >= 1 && c <= 999)
+    );
+    const uniqueCode = pickAvailableUniqueCode(usedCodes);
+    const totalAmount = pkg.price + uniqueCode;
+
     const orderId = `ORDER-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const qrisString = buildDynamicQris(totalAmount);
+    const qrImageUrl = await generateQrisDataUrl(qrisString);
+    const merchantInfo = getQrisMerchantInfo();
+
+    const metadata: OrderMetadata = {
+      provider: 'QRIS_MERCHANT',
+      merchantName: merchantInfo.merchantName,
+      merchantCity: merchantInfo.merchantCity,
+      nmid: merchantInfo.nmid,
+      dynamicQris: true,
+      baseAmount: pkg.price,
+      uniqueCode,
+      expiresAt: expiresAt.toISOString(),
+      customerReportedPaid: false,
+    };
 
     const order = await db.order.create({
       data: {
         id: orderId,
         userId: user.id,
         packageId: pkg.id,
-        amount: pkg.price,
+        amount: totalAmount,
         status: 'PENDING',
+        snapToken: qrisString,
+        midtransPayload: metadata as unknown as Prisma.InputJsonValue,
       },
-    });
-
-    let snapToken = '';
-    let redirectUrl = '';
-
-    const isMock = !process.env.MIDTRANS_SERVER_KEY || process.env.MIDTRANS_SERVER_KEY.includes('placeholder');
-
-    if (!isMock) {
-      try {
-        const snapRes = await createMidtransTransaction({
-          orderId,
-          grossAmount: pkg.price,
-          customerName: user.name || 'Kandidat Wawancarain',
-          customerEmail: user.email || 'kandidat@wawancarain.id',
-          packageName: pkg.name,
-        });
-        snapToken = snapRes.token;
-        redirectUrl = snapRes.redirectUrl;
-      } catch (snapErr) {
-        console.error('Midtrans Snap API error:', snapErr);
-      }
-    }
-
-    if (!snapToken) {
-      snapToken = `snap_sim_${Date.now()}_${orderId}`;
-      redirectUrl = `https://app.sandbox.midtrans.com/snap/v2/vtweb/${snapToken}`;
-    }
-
-    await db.order.update({
-      where: { id: order.id },
-      data: { snapToken },
     });
 
     return NextResponse.json({
       success: true,
+      paymentMethod: 'QRIS',
       orderId: order.id,
-      token: snapToken,
-      redirectUrl,
-      amount: pkg.price,
+      baseAmount: pkg.price,
+      uniqueCode,
+      amount: totalAmount,
+      formattedAmount: formatRupiah(totalAmount),
+      expiresAt: expiresAt.toISOString(),
+      qrisString,
+      qrImageUrl,
+      merchantName: merchantInfo.merchantName,
+      merchantCity: merchantInfo.merchantCity,
+      nmid: merchantInfo.nmid,
       package: {
         id: pkg.id,
         name: pkg.name,
         type: pkg.type,
+        sessions: pkg.sessions,
+        subscriptionDays: pkg.subscriptionDays,
       },
     });
   } catch (error) {
-    console.error('Error creating payment:', error);
+    if (error instanceof Error && error.message === 'UNIQUE_CODE_EXHAUSTED') {
+      return NextResponse.json(
+        {
+          error: 'BUSY',
+          message: 'Terlalu banyak transaksi PENDING saat ini. Silakan coba lagi beberapa menit.',
+        },
+        { status: 503 }
+      );
+    }
+    console.error('Error creating QRIS payment:', error);
     return NextResponse.json(
-      { error: 'INTERNAL_ERROR', message: 'Gagal membuat sesi pembayaran.' },
+      { error: 'INTERNAL_ERROR', message: 'Gagal membuat pembayaran QRIS.' },
       { status: 500 }
     );
   }

@@ -1,34 +1,24 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { AppHeader } from '@/components/shared/AppHeader';
 import { PRICING_CONFIG, PricingPlan } from '@/config/pricing';
 import {
+  QrisPaymentModal,
+  QrisOrderData,
+} from '@/components/Monetization/QrisPaymentModal';
+import {
   Check,
   Sparkles,
-  CreditCard,
+  QrCode,
   ShieldCheck,
   HelpCircle,
   AlertCircle,
   Loader2,
   ArrowRight,
-  Zap,
   CheckCircle2,
 } from 'lucide-react';
-
-declare global {
-  interface Window {
-    snap?: {
-      pay: (token: string, options: {
-        onSuccess: (result: unknown) => void;
-        onPending: (result: unknown) => void;
-        onError: (result: unknown) => void;
-        onClose: () => void;
-      }) => void;
-    };
-  }
-}
 
 function PricingContent() {
   const router = useRouter();
@@ -37,51 +27,9 @@ function PricingContent() {
 
   const [selectedPlan, setSelectedPlan] = useState<PricingPlan | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [qrisOrder, setQrisOrder] = useState<QrisOrderData | null>(null);
   const [successModal, setSuccessModal] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Load Midtrans Snap script
-  useEffect(() => {
-    const clientKey = (
-      process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || 'SB-Mid-client-Z6mjzAdeH-swKhl_'
-    ).replace(/['"]/g, '').trim();
-    const isProduction = clientKey.startsWith('SB-Mid-')
-      ? false
-      : process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === 'true';
-    const snapScriptUrl = isProduction
-      ? 'https://app.midtrans.com/snap/snap.js'
-      : 'https://app.sandbox.midtrans.com/snap/snap.js';
-
-    const existing = document.querySelector(`script[src="${snapScriptUrl}"]`);
-    if (existing && existing.getAttribute('data-client-key') !== clientKey) {
-      existing.remove();
-    }
-    if (!document.querySelector(`script[src="${snapScriptUrl}"]`)) {
-      const script = document.createElement('script');
-      script.src = snapScriptUrl;
-      script.setAttribute('data-client-key', clientKey);
-      script.async = true;
-      document.body.appendChild(script);
-    }
-  }, []);
-
-  const verifyOrderStatus = async (orderId: string, planName: string) => {
-    try {
-      const statusRes = await fetch(`/api/payments/${orderId}/status`);
-      const statusData = await statusRes.json();
-      if (statusRes.ok && statusData.status === 'PAID') {
-        window.dispatchEvent(new Event('balance-updated'));
-        router.refresh();
-        setSuccessModal(`Pembayaran berhasil! ${planName} telah aktif dan saldo ditambahkan ke akun Anda.`);
-      } else {
-        window.dispatchEvent(new Event('balance-updated'));
-        router.refresh();
-        setSuccessModal(`Pembayaran sedang diproses (${planName}). Saldo akan bertambah otomatis setelah terkonfirmasi.`);
-      }
-    } catch {
-      setSuccessModal(`Pembayaran berhasil! ${planName} aktif di akun Anda.`);
-    }
-  };
 
   const handleCheckout = async (plan: PricingPlan) => {
     setSelectedPlan(plan);
@@ -100,40 +48,29 @@ function PricingContent() {
         throw new Error(data.message || data.error || 'Gagal memproses pembayaran.');
       }
 
-      if (typeof window !== 'undefined' && window.snap && data.token && !data.token.startsWith('snap_sim_')) {
-        window.snap.pay(data.token, {
-          onSuccess: async () => {
-            await verifyOrderStatus(data.orderId, plan.name);
-            setIsProcessing(false);
-          },
-          onPending: async () => {
-            await verifyOrderStatus(data.orderId, plan.name);
-            setIsProcessing(false);
-          },
-          onError: (result: unknown) => {
-            console.error('Snap error:', result);
-            setErrorMessage('Pembayaran dibatalkan atau terjadi kendala. Silakan coba lagi.');
-            setIsProcessing(false);
-          },
-          onClose: async () => {
-            await fetch(`/api/payments/${data.orderId}/status`).catch(() => {});
-            window.dispatchEvent(new Event('balance-updated'));
-            router.refresh();
-            setIsProcessing(false);
-          },
-        });
-      } else if (data.redirectUrl && !data.token?.startsWith('snap_sim_')) {
-        window.location.href = data.redirectUrl;
-      } else {
-        setSuccessModal(
-          data.message || `Simulasi Berhasil! ${plan.name} telah ditambahkan ke akun Anda.`
-        );
-        setIsProcessing(false);
-      }
+      setQrisOrder({
+        orderId: data.orderId,
+        baseAmount: data.baseAmount,
+        uniqueCode: data.uniqueCode,
+        amount: data.amount,
+        formattedAmount: data.formattedAmount || plan.formattedPrice,
+        expiresAt: data.expiresAt,
+        qrImageUrl: data.qrImageUrl,
+        qrisString: data.qrisString,
+        merchantName: data.merchantName || 'Adnan Store',
+        merchantCity: data.merchantCity || 'PEMALANG',
+        nmid: data.nmid || 'ID1026673626507',
+        package: data.package || {
+          id: plan.id,
+          name: plan.name,
+          type: plan.type,
+        },
+      });
     } catch (err: unknown) {
-      setIsProcessing(false);
       const msg = err instanceof Error ? err.message : 'Terjadi gangguan saat memproses pembayaran.';
       setErrorMessage(msg);
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -158,8 +95,8 @@ function PricingContent() {
           Pilih Paket Latihan Sesuai Kebutuhan
         </h1>
         <p className="text-sm sm:text-base text-slate-600 mt-2">
-          Investasi terjangkau untuk persiapan karier impian Anda. Terintegrasi resmi dengan
-          Midtrans Snap (QRIS, GoPay, ShopeePay, Virtual Account).
+          Investasi terjangkau untuk persiapan karier impian Anda. Mendukung pembayaran instan
+          via QRIS (ShopeePay, GoPay, OVO, DANA, dan semua m-banking).
         </p>
       </div>
 
@@ -267,15 +204,15 @@ function PricingContent() {
             <ShieldCheck className="w-6 h-6 text-[#2F67BB]" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-[#1B2A41]">Pembayaran Terjamin & Terenkripsi</h4>
+            <h4 className="font-bold text-sm text-[#1B2A41]">Pembayaran Praktis via QRIS</h4>
             <p className="text-xs text-slate-600 mt-0.5">
-              Diproses melalui Midtrans Payment Gateway berlisensi Bank Indonesia.
+              Scan langsung dari aplikasi ShopeePay, e-wallet, atau mobile banking pilihan Anda.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs font-semibold text-[#2F67BB] bg-white px-3.5 py-2 rounded-xl shadow-xs">
-          <CreditCard className="w-4 h-4" />
-          <span>QRIS • BCA • Mandiri • BNI • GoPay</span>
+          <QrCode className="w-4 h-4" />
+          <span>QRIS • ShopeePay • GoPay • OVO • DANA</span>
         </div>
       </div>
 
@@ -287,14 +224,26 @@ function PricingContent() {
         <div className="space-y-3 text-xs text-slate-600">
           <div>
             <span className="font-semibold text-slate-700">Kapan sesi aktif setelah bayar?</span>
-            <p className="mt-0.5">Saldo sesi otomatis bertambah dalam hitungan detik setelah pembayaran dikonfirmasi.</p>
+            <p className="mt-0.5">Setelah Anda scan QRIS dan klik &quot;Saya Sudah Bayar&quot;, Admin akan memverifikasi pembayaran dan mengaktifkan saldo sesi Anda.</p>
           </div>
           <div>
             <span className="font-semibold text-slate-700">Metode pembayaran apa saja?</span>
-            <p className="mt-0.5">QRIS, GoPay, ShopeePay, OVO, Dana, BCA, Mandiri, BNI, BRI, dan kartu kredit/debit.</p>
+            <p className="mt-0.5">Semua e-wallet dan mobile banking yang mendukung QRIS (ShopeePay, GoPay, OVO, DANA, SeaBank, BCA, Mandiri, BNI, BRI, dll).</p>
           </div>
         </div>
       </div>
+
+      <QrisPaymentModal
+        order={qrisOrder}
+        onClose={() => setQrisOrder(null)}
+        onPaid={(paidOrder) => {
+          setQrisOrder(null);
+          router.refresh();
+          setSuccessModal(
+            `Pembayaran berhasil! ${paidOrder.package.name} telah aktif dan saldo ditambahkan ke akun Anda.`
+          );
+        }}
+      />
 
       {successModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">

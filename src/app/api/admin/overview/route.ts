@@ -92,9 +92,7 @@ export async function GET() {
         geminiConfigured: Boolean(
           process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes('placeholder')
         ),
-        midtransConfigured: Boolean(
-          process.env.MIDTRANS_SERVER_KEY && !process.env.MIDTRANS_SERVER_KEY.includes('placeholder')
-        ),
+        qrisConfigured: true,
         googleOAuthConfigured: Boolean(
           process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
         ),
