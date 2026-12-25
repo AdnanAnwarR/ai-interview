@@ -4,6 +4,7 @@ import { getPackageById } from '@/config/pricing';
 
 export interface OrderMetadata {
   provider?: string;
+  externalPaymentId?: string;
   merchantName?: string;
   merchantCity?: string;
   nmid?: string;
@@ -19,6 +20,7 @@ export interface OrderMetadata {
   verifiedVia?: string;
   webhookReceivedAt?: string;
   webhookText?: string;
+  paidAtRemote?: string;
   approvedBy?: string;
   approvedAt?: string;
   rejectedBy?: string;

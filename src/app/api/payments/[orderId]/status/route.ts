@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
-import { extractOrderMetadata } from '@/lib/payment/orders';
+import {
+  approveOrderAndGrantPackage,
+  extractOrderMetadata,
+  rejectPendingOrder,
+} from '@/lib/payment/orders';
+import {
+  getIcyrielPaymentStatus,
+  isIcyrielConfigured,
+} from '@/lib/payment/icyriel';
 
 export async function GET(
   _req: NextRequest,
@@ -18,7 +26,7 @@ export async function GET(
 
     const { orderId } = await params;
 
-    const order = await db.order.findUnique({
+    let order = await db.order.findUnique({
       where: { id: orderId },
       include: {
         user: { select: { credits: true, subscriptionUntil: true } },
@@ -33,13 +41,60 @@ export async function GET(
       return NextResponse.json({ error: 'FORBIDDEN', message: 'Akses ditolak.' }, { status: 403 });
     }
 
-    const meta = extractOrderMetadata(order.midtransPayload);
+    let meta = extractOrderMetadata(order.midtransPayload);
+
+    // Jika order dibuat lewat Icyriel PG dan masih PENDING, cek status real-time ke API Icyriel
+    if (
+      order.status === 'PENDING' &&
+      meta.provider === 'ICYRIEL_PG' &&
+      meta.externalPaymentId &&
+      isIcyrielConfigured()
+    ) {
+      try {
+        const remote = await getIcyrielPaymentStatus(meta.externalPaymentId);
+        const remoteStatus = remote.status?.toUpperCase();
+
+        if (remote.status === 'PAID' || remoteStatus === 'PAID') {
+          await approveOrderAndGrantPackage(order.id, {
+            autoVerified: true,
+            verifiedVia: 'ICYRIEL_PG',
+            ...(remote.paid_at ? { paidAtRemote: remote.paid_at } : {}),
+          });
+
+          const refreshed = await db.order.findUnique({
+            where: { id: orderId },
+            include: { user: { select: { credits: true, subscriptionUntil: true } } },
+          });
+          if (refreshed) {
+            order = refreshed;
+            meta = extractOrderMetadata(order.midtransPayload);
+          }
+        } else if (['EXPIRED', 'CANCELLED', 'CANCELED', 'FAILED'].includes(remoteStatus)) {
+          await rejectPendingOrder(order.id, {
+            rejectionReason: `Status gateway: ${remote.status}`,
+          });
+
+          const refreshed = await db.order.findUnique({
+            where: { id: orderId },
+            include: { user: { select: { credits: true, subscriptionUntil: true } } },
+          });
+          if (refreshed) {
+            order = refreshed;
+            meta = extractOrderMetadata(order.midtransPayload);
+          }
+        }
+      } catch (pgErr) {
+        console.warn('Gagal memeriksa status Icyriel PG:', pgErr);
+      }
+    }
 
     return NextResponse.json({
       orderId: order.id,
       packageId: order.packageId,
       amount: order.amount,
       status: order.status,
+      provider: meta.provider || 'QRIS_MERCHANT',
+      autoVerified: Boolean(meta.autoVerified),
       customerReportedPaid: Boolean(meta.customerReportedPaid),
       customerReportedAt: meta.customerReportedAt || null,
       senderName: meta.senderName || null,

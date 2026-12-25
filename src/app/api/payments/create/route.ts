@@ -13,6 +13,10 @@ import {
   getQrisOrderExpiryMinutes,
   pickAvailableUniqueCode,
 } from '@/lib/payment/qris';
+import {
+  createIcyrielPayment,
+  isIcyrielConfigured,
+} from '@/lib/payment/icyriel';
 import type { OrderMetadata } from '@/lib/payment/orders';
 
 export const maxDuration = 30;
@@ -61,11 +65,75 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const orderId = `ORDER-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
     const expiryMinutes = getQrisOrderExpiryMinutes();
+
+    // Jalur utama: Icyriel Payment Gateway API (otomatis cek mutasi & QRIS dinamis)
+    if (isIcyrielConfigured()) {
+      const pgData = await createIcyrielPayment({
+        amount: pkg.price,
+        reference: orderId,
+        expiresInMs: expiryMinutes * 60 * 1000,
+      });
+
+      const qrImageUrl = await generateQrisDataUrl(pgData.qris_string);
+      const merchantInfo = getQrisMerchantInfo(pgData.qris_string);
+
+      const metadata: OrderMetadata = {
+        provider: 'ICYRIEL_PG',
+        externalPaymentId: pgData.id,
+        merchantName: merchantInfo.merchantName,
+        merchantCity: merchantInfo.merchantCity,
+        nmid: merchantInfo.nmid,
+        dynamicQris: true,
+        baseAmount: pgData.base_amount,
+        uniqueCode: pgData.unique_offset,
+        expiresAt: pgData.expires_at,
+        customerReportedPaid: false,
+      };
+
+      const order = await db.order.create({
+        data: {
+          id: orderId,
+          userId: user.id,
+          packageId: pkg.id,
+          amount: pgData.unique_amount,
+          status: 'PENDING',
+          snapToken: pgData.qris_string,
+          midtransPayload: metadata as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        paymentMethod: 'QRIS',
+        provider: 'ICYRIEL_PG',
+        orderId: order.id,
+        externalPaymentId: pgData.id,
+        baseAmount: pgData.base_amount,
+        uniqueCode: pgData.unique_offset,
+        amount: pgData.unique_amount,
+        formattedAmount: formatRupiah(pgData.unique_amount),
+        expiresAt: pgData.expires_at,
+        qrisString: pgData.qris_string,
+        qrImageUrl,
+        merchantName: merchantInfo.merchantName,
+        merchantCity: merchantInfo.merchantCity,
+        nmid: merchantInfo.nmid,
+        package: {
+          id: pkg.id,
+          name: pkg.name,
+          type: pkg.type,
+          sessions: pkg.sessions,
+          subscriptionDays: pkg.subscriptionDays,
+        },
+      });
+    }
+
+    // Fallback: QRIS statis/dinamis mandiri (Adnan Store) + MacroDroid webhook / Admin approval
     const cutoff = new Date(Date.now() - expiryMinutes * 60 * 1000);
     const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
 
-    // Cari nominal PENDING aktif agar kode unik tidak bentrok
     const activeOrders = await db.order.findMany({
       where: {
         status: 'PENDING',
@@ -84,7 +152,6 @@ export async function POST(req: NextRequest) {
     const uniqueCode = pickAvailableUniqueCode(usedCodes);
     const totalAmount = pkg.price + uniqueCode;
 
-    const orderId = `ORDER-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
     const qrisString = buildDynamicQris(totalAmount);
     const qrImageUrl = await generateQrisDataUrl(qrisString);
     const merchantInfo = getQrisMerchantInfo();
@@ -116,6 +183,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       paymentMethod: 'QRIS',
+      provider: 'QRIS_MERCHANT',
       orderId: order.id,
       baseAmount: pkg.price,
       uniqueCode,
@@ -146,8 +214,12 @@ export async function POST(req: NextRequest) {
       );
     }
     console.error('Error creating QRIS payment:', error);
+    const message =
+      error instanceof Error && error.message.includes('Icyriel')
+        ? error.message
+        : 'Gagal membuat pembayaran QRIS.';
     return NextResponse.json(
-      { error: 'INTERNAL_ERROR', message: 'Gagal membuat pembayaran QRIS.' },
+      { error: 'INTERNAL_ERROR', message },
       { status: 500 }
     );
   }
