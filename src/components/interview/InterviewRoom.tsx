@@ -110,6 +110,9 @@ export function InterviewRoom({
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const synthRef = useRef<SpeechSynthesis | null>(null);
   const currentUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const lastFailedAnswerRef = useRef<string>("");
   const hasSpokenInitialRef = useRef<boolean>(false);
   const lastSpokenTextRef = useRef<string>("");
@@ -192,34 +195,42 @@ export function InterviewRoom({
   const stripMarkdown = (raw: string) =>
     raw.replace(/<\/?[^>]+(>|$)/g, "").replace(/[*_`~#]/g, "");
 
-  // Fungsi membacakan teks pertanyaan dengan SpeechSynthesis Bahasa Indonesia
-  // Membedakan suara (pitch, tempo, voice gender) berdasarkan 3 Gaya Wawancara
-  const speakText = useCallback(
-    (text: string, force = false, onEndCallback?: () => void) => {
-      const cleanText = stripMarkdown(text).trim();
+  // Hentikan semua audio TTS yang sedang diputar (Gemini TTS maupun browser fallback)
+  const stopCurrentAudio = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if (synthRef.current) {
+      synthRef.current.cancel();
+    }
+  }, []);
 
-      let callbackFired = false;
-      const safeRunEnd = () => {
-        if (!callbackFired) {
-          callbackFired = true;
-          setIsAiSpeaking(false);
-          if (onEndCallback) onEndCallback();
-        }
-      };
+  useEffect(() => {
+    return () => {
+      stopCurrentAudio();
+    };
+  }, [stopCurrentAudio]);
 
-      if (isMuted || !synthRef.current || !cleanText) {
+  // Fungsi membacakan teks pertanyaan dengan Gemini TTS (suara natural berbeda per gaya)
+  // Otomatis fallback ke Web Speech API browser jika API sedang sibuk/limit.
+  const speakWithBrowserFallback = useCallback(
+    (cleanText: string, styleKey: string, safeRunEnd: () => void) => {
+      if (!synthRef.current) {
         safeRunEnd();
         return;
       }
 
-      // Cegah bug AI mengulang-ulang pertanyaan yang sama
-      if (!force && lastSpokenTextRef.current === cleanText) {
-        safeRunEnd();
-        return;
-      }
-      lastSpokenTextRef.current = cleanText;
-
-      // Safety fallback timeout jika browser gagal memicu utterance.onend (misal bug Chrome TTS)
       const wordCount = cleanText.split(/\s+/).length;
       const maxSpeechMs = Math.max(4000, wordCount * 650 + 2000);
       const safetyTimer = setTimeout(() => {
@@ -235,20 +246,17 @@ export function InterviewRoom({
         const utterance = new SpeechSynthesisUtterance(cleanText);
         utterance.lang = "id-ID";
 
-        // 1. Modulasi Suara Berdasarkan 3 Gaya Wawancara
-        const styleKey = (config?.interviewerStyle as string) || "ramah";
         if (styleKey === "stress") {
-          utterance.pitch = 0.75;
-          utterance.rate = 0.88;
+          utterance.pitch = 0.78;
+          utterance.rate = 0.92;
         } else if (styleKey === "tegas") {
           utterance.pitch = 0.9;
-          utterance.rate = 1.05;
+          utterance.rate = 1.03;
         } else {
-          utterance.pitch = 1.15;
-          utterance.rate = 0.95;
+          utterance.pitch = 1.1;
+          utterance.rate = 0.96;
         }
 
-        // 2. Pemilihan Karakter Suara Bahasa Indonesia
         const voices = synthRef.current.getVoices();
         const idVoices = voices.filter(
           (v) =>
@@ -299,7 +307,89 @@ export function InterviewRoom({
         safeRunEnd();
       }
     },
-    [isMuted, config?.interviewerStyle],
+    [],
+  );
+
+  const speakText = useCallback(
+    (text: string, force = false, onEndCallback?: () => void) => {
+      const cleanText = stripMarkdown(text).trim();
+
+      let callbackFired = false;
+      const safeRunEnd = () => {
+        if (!callbackFired) {
+          callbackFired = true;
+          setIsAiSpeaking(false);
+          if (onEndCallback) onEndCallback();
+        }
+      };
+
+      if (isMuted || !cleanText) {
+        safeRunEnd();
+        return;
+      }
+
+      if (!force && lastSpokenTextRef.current === cleanText) {
+        safeRunEnd();
+        return;
+      }
+      lastSpokenTextRef.current = cleanText;
+
+      stopCurrentAudio();
+
+      const styleKey = (config?.interviewerStyle as string) || "ramah";
+      const abortController = new AbortController();
+      ttsAbortRef.current = abortController;
+
+      setIsAiSpeaking(true);
+
+      fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: cleanText.slice(0, 1150),
+          style:
+            styleKey === "tegas" || styleKey === "stress" ? styleKey : "ramah",
+        }),
+        signal: abortController.signal,
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            throw new Error(`TTS HTTP ${res.status}`);
+          }
+          const blob = await res.blob();
+          if (abortController.signal.aborted) return;
+
+          const objectUrl = URL.createObjectURL(blob);
+          audioUrlRef.current = objectUrl;
+          const audio = new Audio(objectUrl);
+          audioRef.current = audio;
+
+          audio.onended = () => {
+            if (audioUrlRef.current === objectUrl) {
+              URL.revokeObjectURL(objectUrl);
+              audioUrlRef.current = null;
+            }
+            audioRef.current = null;
+            safeRunEnd();
+          };
+          audio.onerror = () => {
+            if (audioUrlRef.current === objectUrl) {
+              URL.revokeObjectURL(objectUrl);
+              audioUrlRef.current = null;
+            }
+            audioRef.current = null;
+            speakWithBrowserFallback(cleanText, styleKey, safeRunEnd);
+          };
+
+          await audio.play();
+        })
+        .catch((err: unknown) => {
+          if (abortController.signal.aborted) return;
+          console.warn("Gemini TTS fallback ke suara browser:", err);
+          speakWithBrowserFallback(cleanText, styleKey, safeRunEnd);
+        });
+    },
+    [isMuted, config?.interviewerStyle, stopCurrentAudio, speakWithBrowserFallback],
   );
 
   // Set subtitle awal dan bicara otomatis SEKALI saat sesi dimulai
@@ -449,8 +539,9 @@ export function InterviewRoom({
   };
 
   const toggleSpeaker = () => {
-    if (!isMuted && synthRef.current) {
-      synthRef.current.cancel();
+    if (!isMuted) {
+      stopCurrentAudio();
+      setIsAiSpeaking(false);
     }
     setIsMuted(!isMuted);
   };
@@ -613,7 +704,7 @@ export function InterviewRoom({
   };
 
   const handleEndInterviewEarly = () => {
-    if (synthRef.current) synthRef.current.cancel();
+    stopCurrentAudio();
     if (recognitionRef.current) recognitionRef.current.abort();
 
     // Pastikan server menandai sesi ini sebagai FINISHED

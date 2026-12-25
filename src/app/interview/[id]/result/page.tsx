@@ -6,6 +6,10 @@ import { AppHeader } from '@/components/shared/AppHeader';
 import { ScoreCard } from '@/components/result/ScoreCard';
 import { RadarChart } from '@/components/result/RadarChart';
 import { AnswerFeedbackCard } from '@/components/result/AnswerFeedbackCard';
+import {
+  SessionFeedbackCard,
+  SavedSessionFeedback,
+} from '@/components/result/SessionFeedbackCard';
 import { InterviewConfig, AnswerEvaluation } from '@/types/wawancara';
 import { 
   Loader2, 
@@ -61,6 +65,7 @@ interface RawEvaluationResult {
     better_answer_example?: string;
     betterAnswerExample?: string;
   }>;
+  userFeedback?: SavedSessionFeedback | null;
 }
 
 export default function InterviewResultPage() {
@@ -279,6 +284,12 @@ export default function InterviewResultPage() {
             ))}
           </div>
         </div>
+
+        {/* 4. Feedback Pengalaman Wawancara dari Pengguna */}
+        <SessionFeedbackCard
+          sessionId={id}
+          initialFeedback={rawResult.userFeedback || null}
+        />
 
         {/* Bottom CTA Card */}
         <div className="rounded-3xl bg-gradient-to-r from-[#2F67BB] to-[#4A8DF0] p-6 sm:p-8 text-white shadow-lg text-center print:hidden">
