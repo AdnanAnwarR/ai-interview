@@ -597,7 +597,8 @@ export default function AdminDashboardPage() {
                         </span>
                         {o.status === 'PAID' && o.midtransPayload?.autoVerified && (
                           <span className="block text-[10px] font-bold text-emerald-700 mt-1">
-                            {o.midtransPayload.verifiedVia === 'ICYRIEL_PG'
+                            {o.midtransPayload.verifiedVia === 'ICYRIEL_PG' ||
+                            o.midtransPayload.verifiedVia === 'ICYRIEL_WEBHOOK'
                               ? 'Auto via Icyriel PG'
                               : 'Auto via Webhook'}
                           </span>
