@@ -76,16 +76,34 @@ export async function createIcyrielPayment(
     cache: 'no-store',
   });
 
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json?.success || !json?.data?.id || !json?.data?.qris_string) {
+  const rawText = await res.text().catch(() => '');
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+  } catch {
+    json = null;
+  }
+
+  const data =
+    json?.data && typeof json.data === 'object' && !Array.isArray(json.data)
+      ? (json.data as Record<string, unknown>)
+      : null;
+
+  if (!res.ok || !json?.success || !data?.id || !data?.qris_string) {
+    const cfRay = res.headers.get('cf-ray') || '-';
+    const contentType = res.headers.get('content-type') || '-';
+    const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 280);
     const errMsg =
       (json && typeof json.message === 'string' && json.message) ||
       (json && typeof json.error === 'string' && json.error) ||
       `HTTP ${res.status}`;
-    throw new Error(`Gagal membuat tagihan QRIS di Icyriel PG: ${errMsg}`);
+    const detail = json && typeof json.detail === 'string' ? ` | detail=${json.detail}` : '';
+    throw new Error(
+      `Gagal membuat tagihan QRIS di Icyriel PG: ${errMsg}${detail} | url=${baseUrl} | status=${res.status} | cf-ray=${cfRay} | ct=${contentType} | body=${snippet}`
+    );
   }
 
-  return json.data as IcyrielCreatePaymentData;
+  return data as unknown as IcyrielCreatePaymentData;
 }
 
 /**
