@@ -610,6 +610,16 @@ export default function AdminDashboardPage() {
                         )}
                       </td>
                       <td className="py-3">
+                        {o.status === 'PAID' && (
+                          <a
+                            href={`/payments/${encodeURIComponent(o.id)}/receipt`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block px-2.5 py-1 rounded-lg bg-[#EAF2FE] hover:bg-[#2F67BB] hover:text-white text-[#2F67BB] font-bold"
+                          >
+                            Unduh Nota
+                          </a>
+                        )}
                         {o.status === 'PENDING' && (
                           <div className="flex flex-wrap gap-1.5">
                             <button

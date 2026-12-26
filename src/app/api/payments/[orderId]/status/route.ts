@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { getPackageById } from '@/config/pricing';
 import {
   approveOrderAndGrantPackage,
   extractOrderMetadata,
@@ -29,7 +30,7 @@ export async function GET(
     let order = await db.order.findUnique({
       where: { id: orderId },
       include: {
-        user: { select: { credits: true, subscriptionUntil: true } },
+        user: { select: { name: true, email: true, credits: true, subscriptionUntil: true } },
       },
     });
 
@@ -63,7 +64,7 @@ export async function GET(
 
           const refreshed = await db.order.findUnique({
             where: { id: orderId },
-            include: { user: { select: { credits: true, subscriptionUntil: true } } },
+            include: { user: { select: { name: true, email: true, credits: true, subscriptionUntil: true } } },
           });
           if (refreshed) {
             order = refreshed;
@@ -76,7 +77,7 @@ export async function GET(
 
           const refreshed = await db.order.findUnique({
             where: { id: orderId },
-            include: { user: { select: { credits: true, subscriptionUntil: true } } },
+            include: { user: { select: { name: true, email: true, credits: true, subscriptionUntil: true } } },
           });
           if (refreshed) {
             order = refreshed;
@@ -88,13 +89,27 @@ export async function GET(
       }
     }
 
+    const pkg = getPackageById(order.packageId);
+    const packageSummary =
+      pkg?.type === 'subscription'
+        ? `Akses PRO selama ${pkg.subscriptionDays || 30} hari`
+        : `+${pkg?.sessions || 1} sesi latihan wawancara`;
+
     return NextResponse.json({
       orderId: order.id,
       packageId: order.packageId,
+      packageName: pkg?.name || order.packageId,
+      packageSummary,
+      baseAmount: meta.baseAmount ?? null,
+      uniqueCode: meta.uniqueCode ?? null,
       amount: order.amount,
       status: order.status,
       provider: meta.provider || 'QRIS_MERCHANT',
+      merchantName: meta.merchantName || 'Adnan Store',
+      nmid: meta.nmid || null,
       autoVerified: Boolean(meta.autoVerified),
+      customerName: order.user.name || null,
+      customerEmail: order.user.email || null,
       customerReportedPaid: Boolean(meta.customerReportedPaid),
       customerReportedAt: meta.customerReportedAt || null,
       senderName: meta.senderName || null,

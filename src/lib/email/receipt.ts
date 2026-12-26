@@ -130,6 +130,10 @@ export async function sendPaymentReceiptEmail(
       </div>
 
       <div style="text-align: center; margin: 24px 0;">
+        <a href="${appUrl}/payments/${encodeURIComponent(params.orderId)}/receipt" style="display: inline-block; padding: 12px 24px; background-color: #FFFFFF; color: #2F67BB; border: 1px solid #2F67BB; text-decoration: none; font-weight: 700; border-radius: 9999px; font-size: 13px; margin-bottom: 10px;">
+          Unduh Bukti Pembayaran (PDF)
+        </a>
+        <br />
         <a href="${appUrl}/dashboard" style="display: inline-block; padding: 13px 28px; background-color: #F26A2B; color: #FFFFFF; text-decoration: none; font-weight: 700; border-radius: 9999px; font-size: 14px;">
           Mulai Latihan Wawancara
         </a>

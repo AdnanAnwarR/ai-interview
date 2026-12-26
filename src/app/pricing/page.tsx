@@ -28,6 +28,7 @@ function PricingContent() {
   const [selectedPlan, setSelectedPlan] = useState<PricingPlan | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrisOrder, setQrisOrder] = useState<QrisOrderData | null>(null);
+  const [paidOrderId, setPaidOrderId] = useState<string | null>(null);
   const [successModal, setSuccessModal] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -238,6 +239,7 @@ function PricingContent() {
         onClose={() => setQrisOrder(null)}
         onPaid={(paidOrder) => {
           setQrisOrder(null);
+          setPaidOrderId(paidOrder.orderId);
           router.refresh();
           setSuccessModal(
             `Pembayaran berhasil! ${paidOrder.package.name} telah aktif dan saldo ditambahkan ke akun Anda.`
@@ -253,13 +255,24 @@ function PricingContent() {
             </div>
             <h3 className="text-xl font-bold text-[#1B2A41] mb-2">Transaksi Berhasil!</h3>
             <p className="text-sm text-slate-600 mb-6">{successModal}</p>
-            <button
-              type="button"
-              onClick={() => { setSuccessModal(null); router.push('/dashboard'); }}
-              className="w-full py-3 rounded-xl bg-[#2F67BB] hover:bg-[#4A8DF0] text-white font-bold text-sm shadow-md transition-colors"
-            >
-              Mulai Latihan Wawancara
-            </button>
+            <div className="space-y-2.5">
+              {paidOrderId && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/payments/${paidOrderId}/receipt`)}
+                  className="w-full py-2.5 rounded-xl bg-white border border-[#2F67BB]/30 hover:bg-[#EAF2FE] text-[#2F67BB] font-bold text-sm transition-colors cursor-pointer"
+                >
+                  Unduh Bukti Pembayaran
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { setSuccessModal(null); router.push('/dashboard'); }}
+                className="w-full py-3 rounded-xl bg-[#2F67BB] hover:bg-[#4A8DF0] text-white font-bold text-sm shadow-md transition-colors cursor-pointer"
+              >
+                Mulai Latihan Wawancara
+              </button>
+            </div>
           </div>
         </div>
       )}
