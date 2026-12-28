@@ -89,78 +89,153 @@ export default function PaymentReceiptPage() {
     window.print();
   };
 
-  const handleDownloadHtml = () => {
+  const handleDownloadPdf = async () => {
     if (!order) return;
+
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 20;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 26;
+
+    // Header background bar
+    doc.setFillColor(246, 249, 254);
+    doc.roundedRect(margin, 16, contentWidth, 24, 4, 4, 'F');
+
+    // Brand: Wawancarain.
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.setTextColor(47, 103, 187);
+    doc.text('Wawancarain', margin + 6, y + 3);
+    const brandWidth = doc.getTextWidth('Wawancarain');
+    doc.setTextColor(242, 106, 43);
+    doc.text('.', margin + 6 + brandWidth, y + 3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Bukti & Nota Pembayaran Resmi', margin + 6, y + 10);
+
+    // Status pill
+    const statusLabel = order.status === 'PAID' ? 'LUNAS' : order.status;
+    const isPaid = order.status === 'PAID';
+    const pillWidth = Math.max(26, doc.getTextWidth(statusLabel) + 14);
+    const pillX = pageWidth - margin - pillWidth - 6;
+    doc.setFillColor(isPaid ? 220 : 254, isPaid ? 252 : 243, isPaid ? 231 : 199);
+    doc.roundedRect(pillX, y - 3, pillWidth, 9, 4.5, 4.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(isPaid ? 21 : 180, isPaid ? 128 : 83, isPaid ? 61 : 9);
+    doc.text(statusLabel, pillX + pillWidth / 2, y + 2.8, { align: 'center' });
+
+    y = 52;
+
+    // Two info boxes
+    const boxGap = 6;
+    const boxWidth = (contentWidth - boxGap) / 2;
+    doc.setFillColor(246, 249, 254);
+    doc.setDrawColor(210, 226, 247);
+    doc.roundedRect(margin, y, boxWidth, 24, 3, 3, 'FD');
+    doc.roundedRect(margin + boxWidth + boxGap, y, boxWidth, 24, 3, 3, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('DITAGIHKAN KEPADA', margin + 5, y + 6.5);
+    doc.text('DETAIL TRANSAKSI', margin + boxWidth + boxGap + 5, y + 6.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(27, 42, 65);
+    doc.text(order.customerName || 'Kandidat', margin + 5, y + 13);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(order.customerEmail || '-', margin + 5, y + 19);
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(27, 42, 65);
+    doc.text(order.orderId, margin + boxWidth + boxGap + 5, y + 13);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(formatDateWib(order.paidAt || order.createdAt), margin + boxWidth + boxGap + 5, y + 19);
+
+    y += 38;
+
+    // Line items helper
+    const drawRow = (
+      label: string,
+      value: string,
+      options?: { boldValue?: boolean; valueColor?: [number, number, number]; mono?: boolean }
+    ) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(100, 116, 139);
+      doc.text(label, margin + 2, y);
+
+      doc.setFont(options?.mono ? 'courier' : 'helvetica', options?.boldValue ? 'bold' : 'normal');
+      doc.setFontSize(10);
+      const [r, g, b] = options?.valueColor || [27, 42, 65];
+      doc.setTextColor(r, g, b);
+      doc.text(value, pageWidth - margin - 2, y, { align: 'right' });
+
+      y += 4;
+      doc.setDrawColor(241, 245, 249);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 8;
+    };
+
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, y - 6, pageWidth - margin, y - 6);
+
+    drawRow('Metode Pembayaran', `QRIS (${order.merchantName})`);
+    if (order.nmid) {
+      drawRow('NMID Merchant', order.nmid, { mono: true });
+    }
+    drawRow('Paket', order.packageName, { boldValue: true });
+    drawRow('Benefit Aktif', order.packageSummary);
 
     const hasUniqueCode =
       typeof order.uniqueCode === 'number' &&
       order.uniqueCode > 0 &&
       typeof order.baseAmount === 'number';
 
-    const statusLabel = order.status === 'PAID' ? 'LUNAS' : order.status;
-    const statusColor = order.status === 'PAID' ? '#15803D' : '#B45309';
-    const statusBg = order.status === 'PAID' ? '#DCFCE7' : '#FEF3C7';
+    if (hasUniqueCode) {
+      drawRow('Harga Paket', formatRupiah(order.baseAmount!));
+      drawRow('Kode Unik', `+${formatRupiah(order.uniqueCode!)}`, {
+        boldValue: true,
+        valueColor: [242, 106, 43],
+      });
+    }
 
-    const html = `<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <title>Nota-${order.orderId}</title>
-  <style>
-    body { font-family: 'Segoe UI', Arial, sans-serif; background: #F6F9FE; color: #1B2A41; margin: 0; padding: 32px 16px; }
-    .card { max-width: 600px; margin: 0 auto; background: #fff; border: 1px solid #D2E2F7; border-radius: 20px; padding: 32px; }
-    .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 16px; margin-bottom: 24px; }
-    .brand { font-size: 24px; font-weight: 800; color: #2F67BB; }
-    .dot { color: #F26A2B; }
-    .badge { padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; color: ${statusColor}; background: ${statusBg}; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    td { padding: 10px 0; font-size: 14px; border-bottom: 1px solid #F1F5F9; }
-    td.label { color: #64748B; }
-    td.val { text-align: right; font-weight: 600; color: #1B2A41; }
-    tr.total td { border-top: 2px dashed #CBD5E1; border-bottom: none; padding-top: 16px; font-size: 16px; font-weight: 800; color: #2F67BB; }
-    .foot { margin-top: 24px; font-size: 12px; color: #64748B; text-align: center; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="head">
-      <div>
-        <div class="brand">Wawancarain<span class="dot">.</span></div>
-        <div style="font-size:12px;color:#64748B;margin-top:4px;">Bukti & Nota Pembayaran Resmi</div>
-      </div>
-      <span class="badge">${statusLabel}</span>
-    </div>
-    <table>
-      <tr><td class="label">No. Order</td><td class="val" style="font-family:monospace;">${order.orderId}</td></tr>
-      <tr><td class="label">Nama Pembeli</td><td class="val">${order.customerName || '-'}</td></tr>
-      <tr><td class="label">Email</td><td class="val">${order.customerEmail || '-'}</td></tr>
-      <tr><td class="label">Tanggal Transaksi</td><td class="val">${formatDateWib(order.paidAt || order.createdAt)}</td></tr>
-      <tr><td class="label">Metode Pembayaran</td><td class="val">QRIS (${order.merchantName})</td></tr>
-      ${order.nmid ? `<tr><td class="label">NMID</td><td class="val" style="font-family:monospace;">${order.nmid}</td></tr>` : ''}
-      <tr><td class="label">Paket</td><td class="val">${order.packageName}</td></tr>
-      <tr><td class="label">Benefit</td><td class="val">${order.packageSummary}</td></tr>
-      ${
-        hasUniqueCode
-          ? `<tr><td class="label">Harga Paket</td><td class="val">${formatRupiah(order.baseAmount!)}</td></tr>
-             <tr><td class="label">Kode Unik</td><td class="val" style="color:#F26A2B;">+${formatRupiah(order.uniqueCode!)}</td></tr>`
-          : ''
-      }
-      <tr class="total"><td>Total Dibayar</td><td class="val" style="font-size:20px;color:#2F67BB;">${formatRupiah(order.amount)}</td></tr>
-    </table>
-    <div class="foot">Terima kasih telah menggunakan Wawancarain. Simpan nota ini sebagai bukti transaksi yang sah.</div>
-  </div>
-</body>
-</html>`;
+    // Total box
+    y += 2;
+    doc.setFillColor(234, 242, 254);
+    doc.roundedRect(margin, y - 6, contentWidth, 16, 3, 3, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(27, 42, 65);
+    doc.text('Total Dibayar', margin + 6, y + 4);
+    doc.setFontSize(16);
+    doc.setTextColor(47, 103, 187);
+    doc.text(formatRupiah(order.amount), pageWidth - margin - 6, y + 4.5, { align: 'right' });
 
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Nota-${order.orderId}.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    y += 24;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      'Dokumen ini diterbitkan secara otomatis oleh Wawancarain sebagai bukti pembayaran yang sah.',
+      pageWidth / 2,
+      y,
+      { align: 'center' }
+    );
+
+    doc.save(`Nota-${order.orderId}.pdf`);
   };
 
   return (
@@ -183,11 +258,11 @@ export default function PaymentReceiptPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleDownloadHtml}
+                onClick={handleDownloadPdf}
                 className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-[#2F67BB] text-[#1B2A41] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4 text-[#2F67BB]" />
-                Unduh Nota (HTML)
+                Unduh Nota (PDF)
               </button>
               <button
                 type="button"
@@ -195,7 +270,7 @@ export default function PaymentReceiptPage() {
                 className="px-4 py-2 rounded-xl bg-[#F26A2B] hover:bg-[#d95316] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                Unduh / Cetak PDF
+                Cetak PDF
               </button>
             </div>
           )}
